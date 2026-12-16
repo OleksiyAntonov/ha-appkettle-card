@@ -71,7 +71,11 @@ pass before you finish:
    Never copy code from unlicensed or GPL projects.
 7. **Privacy.** Never commit real IMEIs, IP addresses, host names, entity
    IDs of a private installation, screenshots with private data or captures.
-8. **Git.** Never commit, tag or push autonomously.
+8. **Git.** Never commit, tag or push autonomously. Branch flow is
+   `main` ← `dev` ← feature branches. Protect the persistent `dev` branch
+   with an active deletion ruleset targeting `refs/heads/dev`, without
+   bypass actors. Dependabot version-update PRs MUST target `dev` by setting
+   `target-branch: dev` for every ecosystem in `.github/dependabot.yml`.
 9. **Lint rules.** When adding or changing a lint/CI rule, update this file
    in the same change with the resulting permanent requirement.
    Requirement and generated matrix tables omit Owner.

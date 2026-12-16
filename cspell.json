@@ -29,6 +29,7 @@
     "eslint",
     "Furo",
     "hacs",
+    "Hass",
     "hassfest",
     "iFavine",
     "imei",
@@ -49,6 +50,7 @@
     "toctree",
     "tsconfig",
     "Verif",
-    "vitest"
+    "vitest",
+    "WCAG"
   ]
 }

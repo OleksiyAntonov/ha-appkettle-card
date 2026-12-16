@@ -12,11 +12,12 @@ long as the project is maintained. There is no fixed end date.
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub's
-[security advisories](https://github.com/OleksiyAntonov/ha-appkettle-card/security/advisories/new),
-not as a public issue. Include the affected version, a description and steps
-to reproduce. Do not include your kettle's IMEI, network addresses or
-access tokens.
+Private vulnerability reporting is enabled for this repository. To report a
+vulnerability, use GitHub's
+[Report a vulnerability](https://github.com/OleksiyAntonov/ha-appkettle-card/security/advisories/new)
+flow; do not open a public issue. Include the affected version, a description
+and steps to reproduce. Do not include your kettle's IMEI, network addresses
+or access tokens.
 
 This is a volunteer project with a single maintainer; no response or fix
 times are promised. Reports are handled as time allows and fixes are
