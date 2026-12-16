@@ -1,0 +1,32 @@
+{
+  "name": "appkettle-card",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lovelace card for AppKettle Wi-Fi kettles in Home Assistant",
+  "license": "Apache-2.0",
+  "author": "Oleksiy Antonov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OleksiyAntonov/ha-appkettle-card.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild src/appkettle-card.ts --bundle --format=esm --target=es2022 --minify --sourcemap=linked --legal-comments=inline --outfile=dist/appkettle-card.js",
+    "lint": "eslint . && tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

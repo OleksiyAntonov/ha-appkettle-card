@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Oleksiy Antonov
+# SPDX-License-Identifier: Apache-2.0
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Card version
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: AppKettle integration version
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser or Home Assistant app, and version
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Card YAML and browser console errors
+      description: Remove your IMEI, IP address and other personal data.
+      render: text
