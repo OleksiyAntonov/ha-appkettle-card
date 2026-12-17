@@ -593,14 +593,16 @@ export class AppKettleCard extends HTMLElement {
       inputs.push(input);
       outputs[key] = output;
       const buttons = PRESETS[key].map(([value, iconName, beverage]) => {
-        const label =
+        const description =
           beverage === undefined
             ? `${String(value)} ${unit}`
             : `${t.presets[beverage] ?? beverage} · ${String(value)} ${unit}`;
+        const maxTarget = key === "target" && value === max;
+        const label = maxTarget ? `Max · ${description}` : description;
         const button = element(
           "button",
           {
-            text: key === "target" && value === max ? "Max" : `${String(value)} ${unit}`,
+            text: maxTarget ? "Max" : `${String(value)} ${unit}`,
             attributes: {
               type: "button",
               title: label,

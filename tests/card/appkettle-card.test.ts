@@ -547,6 +547,17 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(root.querySelector(".remaining-time span")?.hasAttribute("hidden")).toBe(true);
   });
 
+  it.each([
+    ["en", "Black and herbal tea · 100 °C"],
+    ["de-DE", "Schwarztee und Kräutertee · 100 °C"],
+  ])("includes the visible Max label in the accessible name (%s)", async (locale, description) => {
+    const { root } = await mounted(hass(states(), locale));
+    const max = button(root, "[data-preset=target][data-value='100']");
+    expect(max.textContent).toBe("Max");
+    expect(max.getAttribute("aria-label")).toBe(`Max · ${description}`);
+    expect(max.title).toBe(`Max · ${description}`);
+  });
+
   it("shows the heating estimate and reported target", async () => {
     const { root } = await mounted(hass(states({ state: "heating" })));
     expect(root.querySelector(".center")?.className).toContain("heating");
