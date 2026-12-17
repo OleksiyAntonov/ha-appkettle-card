@@ -474,19 +474,28 @@ export class AppKettleCard extends HTMLElement {
     }
     this.#editingSettings.clear();
     const t = this.#texts;
-    const style = element("style", { text: STYLE });
     if (this.#kettle === undefined) {
       this.#view = undefined;
+      const role = this.#resolveError === undefined ? "status" : "alert";
+      const text = this.#resolveError === undefined
+        ? t.loading
+        : formatError(this.#resolveError.error, this.#language ?? "en");
+      const existingNotice = this.#root.querySelector(".notice");
+      if (existingNotice?.getAttribute("role") === role && existingNotice.textContent === text) {
+        return;
+      }
       const notice = element("div", {
-        className: this.#resolveError === undefined ? "notice" : "notice error",
-        text: this.#resolveError === undefined
-          ? t.loading
-          : formatError(this.#resolveError.error, this.#language ?? "en"),
-        attributes: { role: this.#resolveError === undefined ? "status" : "alert" },
+        className: role === "alert" ? "notice error" : "notice",
+        text,
+        attributes: { role },
       });
-      this.#root.replaceChildren(style, element("ha-card", {}, [notice]));
+      this.#root.replaceChildren(
+        element("style", { text: STYLE }),
+        element("ha-card", {}, [notice]),
+      );
       return;
     }
+    const style = element("style", { text: STYLE });
     const volume = element("span");
     const statusText = element("span");
     const status = element("div", { className: "metric center", attributes: { role: "status" } }, [statusText]);

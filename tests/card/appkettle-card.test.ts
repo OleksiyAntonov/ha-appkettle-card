@@ -207,6 +207,37 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(current.callService).not.toHaveBeenCalled();
   });
 
+  it("preserves an unchanged registry failure notice across retries", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const current = hass();
+    current.callWS = vi.fn().mockRejectedValue({
+      code: "unknown_error",
+      message: "Registry unavailable",
+    });
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const root = element.shadowRoot;
+    const notice = root?.querySelector("[role=alert]");
+    if (root === null || notice === null || notice === undefined) {
+      throw new TypeError("Registry failure notice missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { childList: true, subtree: true });
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+
+    expect(root.querySelector("[role=alert]")).toBe(notice);
+    expect(notice.textContent).toBe("Registry unavailable");
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    element.remove();
+  });
+
   it("localizes locally generated registry failures but preserves backend messages", async () => {
     const invalid = hass(states(), "de-DE");
     invalid.callWS = vi.fn().mockResolvedValue([{ entity_id: ENTITIES.state, platform: "other" }]);

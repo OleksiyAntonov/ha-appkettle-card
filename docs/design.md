@@ -86,7 +86,8 @@ focused range input reconciles with Home Assistant settings unless the user
 has an active, uncommitted slider edit; ending or cancelling that edit
 reconciles the displayed value without moving focus.
 Alert and setting live-region text is written only when its displayed text
-changes, avoiding repeated screen-reader announcements during refreshes.
+changes, and an unchanged registry notice is preserved in the DOM, avoiding
+repeated screen-reader announcements during refreshes and retries.
 
 On WebSocket disconnection, the card evaluates an empty state map so cached
 measurements and status are not presented as current. It refreshes the
