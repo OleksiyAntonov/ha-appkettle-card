@@ -258,7 +258,8 @@ export class AppKettleCard extends HTMLElement {
 
   setConfig(config: unknown): void {
     const next = validateConfig(config);
-    if (next.entity !== this.#config?.entity) {
+    const entityChanged = next.entity !== this.#config?.entity;
+    if (entityChanged) {
       this.#cancelResolution();
       this.#kettle = undefined;
       this.#identity = undefined;
@@ -267,7 +268,9 @@ export class AppKettleCard extends HTMLElement {
     }
     this.#config = next;
     this.toggleAttribute("fullscreen", next.fullscreen);
-    this.#render();
+    if (entityChanged) {
+      this.#render();
+    }
     this.#update();
     void this.#resolve();
   }

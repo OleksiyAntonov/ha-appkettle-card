@@ -66,9 +66,13 @@ export function formatError(error: unknown, code: Language): string {
     );
     return t.errors[error.key].replace(/\{(\w+)\}/g, (placeholder, key: string) => parameters[key] ?? placeholder);
   }
-  if (typeof error === "object" && error !== null && "message" in error &&
-      typeof error.message === "string" && error.message.trim()) {
-    return error.message;
+  if (typeof error === "object" && error !== null) {
+    if ("message" in error && typeof error.message === "string" && error.message.trim()) {
+      return error.message;
+    }
+    if ("code" in error && typeof error.code === "string" && error.code.trim()) {
+      return error.code;
+    }
   }
   return String(error);
 }

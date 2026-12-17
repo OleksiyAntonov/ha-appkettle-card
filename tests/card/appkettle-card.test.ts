@@ -128,7 +128,8 @@ describe("localized errors (FR-CARD-013)", () => {
     expect(formatError({ code: "denied", message: "Backend message" }, language("de-DE")))
       .toBe("Backend message");
     expect(formatError(new Error("Backend exception"), language("de-DE"))).toBe("Backend exception");
-    expect(formatError({ code: "denied" }, language("de-DE"))).toBe("[object Object]");
+    expect(formatError({ code: "denied" }, language("de-DE"))).toBe("denied");
+    expect(formatError({ code: "denied", message: " " }, language("de-DE"))).toBe("denied");
     expect(formatError({ message: " " }, language("de-DE"))).toBe("[object Object]");
     expect(formatError(null, language("de-DE"))).toBe("null");
   });
@@ -446,7 +447,7 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
   });
 
-  it("reconciles an edited slider when configuration rebuilds its view", async () => {
+  it("preserves the view and active slider draft when fullscreen changes", async () => {
     const { element, root, hass: current } = await mounted();
     const target = query(root, "input[data-setting=target]", HTMLInputElement);
     target.value = "90";
@@ -456,9 +457,10 @@ describe("entity resolution (FR-CARD-010)", () => {
     element.setConfig({ entity: ENTITIES.state, fullscreen: true });
 
     const refreshed = query(root, "input[data-setting=target]", HTMLInputElement);
-    expect(refreshed).not.toBe(target);
-    expect(refreshed.value).toBe("95");
-    expect(refreshed.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
+    expect(refreshed).toBe(target);
+    expect(refreshed.value).toBe("90");
+    expect(refreshed.closest(".setting")?.querySelector("output")?.textContent).toBe("90 °C");
+    expect(element.hasAttribute("fullscreen")).toBe(true);
   });
 
   it.each(["success", "failure"])("ignores a stale %s after the entity changes", async (outcome) => {
@@ -737,6 +739,29 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     await vi.advanceTimersByTimeAsync(REFRESH_MS);
     expect(observer.takeRecords()).toHaveLength(0);
 
+    observer.disconnect();
+    element.remove();
+  });
+
+  it("preserves an unchanged action alert on fullscreen-only configuration updates", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { element, root, hass: current } = await mounted();
+    current.callService = vi.fn(() => Promise.reject(new Error("denied")));
+    button(root, "[data-action=stop]").click();
+    await flush();
+
+    const alert = root.querySelector("[role=alert]");
+    if (alert === null) {
+      throw new TypeError("Action alert missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(alert, { childList: true, characterData: true, subtree: true });
+
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+
+    expect(root.querySelector("[role=alert]")).toBe(alert);
+    expect(alert.textContent).toBe("Action failed: denied");
+    expect(observer.takeRecords()).toHaveLength(0);
     observer.disconnect();
     element.remove();
   });

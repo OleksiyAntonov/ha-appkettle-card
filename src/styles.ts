@@ -25,9 +25,8 @@ export const STYLE = `
     background:var(--secondary-background-color,#253344); font-size:14px; font-weight:600;
     font-variant-numeric:tabular-nums; }
   .center.offline { color:var(--error-color,#ff8a80); }
-  .center.heating,.center.warming { background:#312023; }
-  .center.heating { color:#ff7f87; }
-  .center.warming { color:#ffb6bb; }
+  .center.heating { color:var(--error-color,#ff7f87); }
+  .center.warming { color:var(--warning-color,#ffb6bb); }
   @media (prefers-reduced-motion:no-preference) {
     .center.heating span { animation:heating-pulse 2s ease-in-out infinite; }
     @keyframes heating-pulse { 50% { opacity:.78; } }
