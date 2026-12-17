@@ -85,6 +85,7 @@ export const STYLE = `
   button[data-action=warm] { --action-accent:var(--warning-color,#735300); }
   button[data-action=stop] { --action-accent:var(--error-color,#a02b38); }
   button:disabled,input:disabled { opacity:.4; cursor:not-allowed; }
+  input[aria-disabled=true] { opacity:.4; pointer-events:none; }
   button:focus-visible,input:focus-visible { outline:3px solid var(--primary-color,#58b9f1); outline-offset:3px; }
   .error { margin:8px 0; color:var(--error-color,#ff8a80); white-space:pre-wrap; }
   .notice { padding:16px; }

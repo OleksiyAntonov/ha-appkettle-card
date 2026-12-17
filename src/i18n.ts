@@ -15,6 +15,8 @@ export interface Texts {
   states: Record<string, string>;
   confirm: string;
   failed: string;
+  bindingChanged: string;
+  settingsChanged: string;
   unavailable: string;
   image: string;
   remaining: string;
@@ -49,6 +51,8 @@ const EN: Texts = {
   },
   confirm: "Start only with water in the kettle and under supervision.",
   failed: "Action failed",
+  bindingChanged: "The kettle's entity mapping changed. Check the card and try again.",
+  settingsChanged: "The kettle settings changed. Check them and confirm again.",
   unavailable: "Unavailable",
   image: "Kettle image could not be loaded",
   remaining: "Keep-warm time remaining",
@@ -89,6 +93,8 @@ const DE: Texts = {
   },
   confirm: "Nur mit Wasser im Kocher und unter Aufsicht starten.",
   failed: "Aktion fehlgeschlagen",
+  bindingChanged: "Die Entitätszuordnung hat sich geändert. Karte prüfen und erneut versuchen.",
+  settingsChanged: "Die Einstellungen haben sich geändert. Bitte prüfen und erneut bestätigen.",
   unavailable: "Nicht verfügbar",
   image: "Wasserkocher-Bild konnte nicht geladen werden",
   remaining: "Verbleibende Warmhaltezeit",

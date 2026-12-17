@@ -23,13 +23,45 @@ function card(): AppKettleCard {
   return element;
 }
 
-function hass(current: States = states(), language = "en"): HomeAssistant {
+function socket(): HomeAssistant["connection"] & {
+  emit: (event: string) => void; unsubscribe: ReturnType<typeof vi.fn<() => Promise<void>>>;
+} {
+  const events = new EventTarget();
+  const unsubscribe = vi.fn(() => Promise.resolve());
+  return {
+    connected: true,
+    addEventListener: (event, listener) => { events.addEventListener(event, listener); },
+    removeEventListener: (event, listener) => { events.removeEventListener(event, listener); },
+    subscribeEvents: vi.fn<HomeAssistant["connection"]["subscribeEvents"]>((listener, event) => {
+      events.addEventListener(event, listener);
+      return Promise.resolve(() => {
+        events.removeEventListener(event, listener);
+        return unsubscribe();
+      });
+    }),
+    emit: (event) => { events.dispatchEvent(new Event(event)); },
+    unsubscribe,
+  };
+}
+
+function hass(current: States = states(), language = "en", connection = socket()): HomeAssistant {
   return {
     states: current,
     locale: { language },
+    connection,
     callService: vi.fn(() => Promise.resolve()),
     callWS: vi.fn(() => Promise.resolve(registry())),
   };
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
 }
 
 async function flush(): Promise<void> {
@@ -124,15 +156,17 @@ describe("entity resolution (FR-CARD-010)", () => {
   it("reports registry failures and retries every five seconds without a state update", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failed = deferred<unknown>();
     const current = hass();
     current.callWS = vi.fn<HomeAssistant["callWS"]>().mockResolvedValue(registry())
-      .mockRejectedValueOnce(new Error("Registry unavailable"))
+      .mockReturnValueOnce(failed.promise)
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce([{ entity_id: "sensor.other", platform: "appkettle" }, 1]);
     const element = card();
     element.setConfig({ entity: ENTITIES.state });
     element.hass = current;
     document.body.append(element);
+    failed.reject({ code: "unknown_error", message: "Registry unavailable" });
     await vi.advanceTimersByTimeAsync(0);
     expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe("Registry unavailable");
 
@@ -148,6 +182,72 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(element.shadowRoot?.querySelector("[role=alert]:not([hidden])")).toBeNull();
     expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
     expect(current.callService).not.toHaveBeenCalled();
+  });
+
+  it("refreshes renamed bindings and revalidates the action if the old ID is reused before notification", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const h = hass(states(), "en", connection);
+    const { element, root } = await mounted(h);
+    const renamed = "button.test_kettle_new_stop";
+    h.states = { ...h.states, [renamed]: { state: "unknown", attributes: {} } };
+    h.callWS = vi.fn().mockResolvedValue(registry().flatMap((entry) => entry.entity_id === ENTITIES.stop ? [
+      { ...entry, entity_id: renamed },
+      { ...entry, id: "another-id", device_id: "another-device", config_entry_id: "entry-2" },
+    ] : [entry]));
+    const stop = button(root, "[data-action=stop]");
+    stop.click();
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent).toContain("entity mapping changed");
+
+    connection.emit("entity_registry_updated");
+    await flush();
+    expect(button(root, "[data-action=stop]")).toBe(stop);
+    stop.click();
+    await flush();
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("button", "press", { entity_id: renamed });
+
+    connection.connected = false;
+    connection.emit("disconnected");
+    expect(stop.disabled).toBe(true);
+    connection.connected = true;
+    connection.emit("ready");
+    await flush();
+    expect(stop.disabled).toBe(false);
+    expect(h.callWS).toHaveBeenCalledTimes(4);
+    element.remove();
+    expect(connection.unsubscribe).toHaveBeenCalledOnce();
+    connection.emit("entity_registry_updated");
+    expect(h.callWS).toHaveBeenCalledTimes(4);
+  });
+
+  it("releases the registry subscription if the card is removed before it is established", async () => {
+    const connection = socket();
+    const subscription = deferred<() => Promise<void>>();
+    connection.subscribeEvents = vi.fn(() => subscription.promise);
+    const { element } = await mounted(hass(states(), "en", connection));
+    element.remove();
+    const unsubscribe = vi.fn(() => Promise.resolve());
+    subscription.resolve(unsubscribe);
+    await flush();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes again if a registry update arrives during discovery", async () => {
+    const connection = socket();
+    const lookup = deferred<unknown>();
+    const h = hass(states(), "en", connection);
+    h.callWS = vi.fn().mockReturnValueOnce(lookup.promise).mockResolvedValue(registry());
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = h;
+    document.body.append(element);
+    connection.emit("entity_registry_updated");
+    lookup.resolve([]);
+    await flush();
+    expect(h.callWS).toHaveBeenCalledTimes(2);
+    expect(element.shadowRoot?.querySelector(".center")?.textContent).toBe("Ready");
   });
 
   it("keeps telemetry and command gates current when only the options change", async () => {
@@ -362,6 +462,7 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     stop.click();
     expect(stop.disabled).toBe(true);
     stop.click();
+    await flush();
     reject(new Error("denied"));
     await flush();
     expect(h.callService).toHaveBeenCalledOnce();
@@ -376,6 +477,110 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     stop.click();
     await flush();
     expect(error?.textContent).toBe("Action failed: text");
+  });
+
+  it("keeps Stop available while a settings call is pending without sending duplicate Stops", async () => {
+    const settings = deferred<unknown>();
+    const stopping = deferred<unknown>();
+    const { root, hass: h } = await mounted(hass(states({ state: "heating" })));
+    h.callService = vi.fn().mockReturnValueOnce(settings.promise).mockReturnValueOnce(stopping.promise);
+    button(root, "[data-preset=target][data-value='90']").click();
+    await flush();
+    const stop = button(root, "[data-action=stop]");
+    expect(stop.disabled).toBe(false);
+    stop.click();
+    expect(stop.disabled).toBe(true);
+    stop.click();
+    await flush();
+    expect(h.callService).toHaveBeenNthCalledWith(2, "button", "press", { entity_id: ENTITIES.stop });
+    expect(h.callService).toHaveBeenCalledTimes(2);
+    settings.resolve(undefined);
+    await flush();
+    expect(stop.disabled).toBe(true);
+    stopping.resolve(undefined);
+    await flush();
+    expect(stop.disabled).toBe(false);
+  });
+
+  it("does not send a confirmed Start after Stop if Start was still checking the registry", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const starting = deferred<unknown>();
+    const { root, hass: h } = await mounted();
+    h.callWS = vi.fn().mockReturnValueOnce(starting.promise).mockResolvedValue(registry());
+    button(root, "[data-action=boil]").click();
+    button(root, "[data-action=stop]").click();
+    await flush();
+    starting.resolve(registry());
+    await flush();
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("button", "press", { entity_id: ENTITIES.stop });
+  });
+
+  it("requires a fresh confirmation if the heating settings change during verification", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const lookup = deferred<unknown>();
+    const { element, root, hass: h } = await mounted();
+    h.callWS = vi.fn(() => lookup.promise);
+    button(root, "[data-action=boil]").click();
+    h.states = states({ target: "95" });
+    element.hass = h;
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent).toContain("confirm again");
+  });
+
+  it("does not dispatch an action whose registry lookup finished after reconfiguration", async () => {
+    const lookup = deferred<unknown>();
+    const { element, root, hass: h } = await mounted();
+    h.callWS = vi.fn().mockReturnValueOnce(lookup.promise).mockResolvedValue(registry());
+    button(root, "[data-action=stop]").click();
+    element.setConfig({ entity: ENTITIES.temperature });
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(button(root, "[data-action=stop]").disabled).toBe(false);
+  });
+
+  it.each(["fullscreen", "language", "entity"])("handles an action error after changing %s", async (change) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pending = deferred<unknown>();
+    const { element, root, hass: h } = await mounted();
+    h.callService = vi.fn(() => pending.promise);
+    button(root, "[data-action=stop]").click();
+    await flush();
+    if (change === "language") {
+      element.hass = { ...h, locale: { language: "de" } };
+    } else {
+      element.setConfig({ entity: change === "entity" ? ENTITIES.temperature : ENTITIES.state, fullscreen: true });
+    }
+    pending.reject({ code: "denied", message: "Not authorized" });
+    await flush();
+    expect(root.querySelector(".error:not([hidden])")?.textContent).toBe(
+      change === "entity" ? undefined : `${change === "language" ? "Aktion fehlgeschlagen" : "Action failed"}: Not authorized`,
+    );
+  });
+
+  it("keeps the range focused during a request without taking back focus if the user moves it", async () => {
+    const pending = deferred<unknown>();
+    const { root, hass: h } = await mounted();
+    h.callService = vi.fn(() => pending.promise);
+    const input = query(root, "input[data-setting=target]", HTMLInputElement);
+    input.focus();
+    input.value = "81";
+    input.dispatchEvent(new Event("change"));
+    expect(input.disabled).toBe(false);
+    expect(root.activeElement).toBe(input);
+    const arrow = new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true });
+    input.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(true);
+    const stop = button(root, "[data-action=stop]");
+    stop.focus();
+    pending.resolve(undefined);
+    await flush();
+    expect(root.activeElement).toBe(stop);
+    expect(input.hasAttribute("aria-disabled")).toBe(false);
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("number", "set_value", { entity_id: ENTITIES.target, value: 81 });
   });
 
   it("refuses a command that became unavailable", async () => {

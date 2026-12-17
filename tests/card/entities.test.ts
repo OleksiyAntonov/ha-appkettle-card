@@ -7,11 +7,11 @@ import { ENTITIES, IMEI, registry } from "./fixtures";
 
 describe("resolveEntities (FR-CARD-010)", () => {
   it.each(Object.values(ENTITIES))("resolves all roles from %s", (entityId) => {
-    expect(resolveEntities(registry(), entityId)).toEqual(ENTITIES);
+    expect(resolveEntities(registry(), entityId).entities).toEqual(ENTITIES);
   });
 
   it("distinguishes boil target from reported target keys", () => {
-    const entities = resolveEntities(registry(), ENTITIES.target);
+    const { entities } = resolveEntities(registry(), ENTITIES.target);
     expect(entities.reportedTarget).toBe(ENTITIES.reportedTarget);
   });
 
@@ -29,7 +29,7 @@ describe("resolveEntities (FR-CARD-010)", () => {
       unique_id: entry.unique_id?.replace(IMEI, prefix) ?? null,
     }));
 
-    expect(resolveEntities([...siblings, raw], raw.entity_id)).toEqual(ENTITIES);
+    expect(resolveEntities([...siblings, raw], raw.entity_id).entities).toEqual(ENTITIES);
     expect(() => resolveEntities([...siblings, { ...raw, config_entry_id: "entry-2" }], raw.entity_id))
       .toThrow(EntityResolutionError);
   });
@@ -55,11 +55,26 @@ describe("resolveEntities (FR-CARD-010)", () => {
       { ...volume, entity_id: "button.test_kettle_boil", unique_id: `${IMEI}_boil`, platform: "other" },
       { ...volume, entity_id: "sensor.test_kettle_boil", unique_id: `${IMEI}_boil` },
     ];
-    const entities = resolveEntities(entries, ENTITIES.state);
+    const { entities } = resolveEntities(entries, ENTITIES.state);
     expect(entities.connected).toBe(ENTITIES.connected);
     expect(entities.volume).toBeUndefined();
     expect(entities.stop).toBeUndefined();
     expect(entities.boil).toBeUndefined();
+  });
+
+  it("keeps the original kettle when the configured entity ID is recycled", () => {
+    const entries = registry();
+    const { identity } = resolveEntities(entries, ENTITIES.state);
+    const renamed = "sensor.test_kettle_renamed_state";
+    const updated = entries.flatMap((entry) => entry.entity_id === ENTITIES.state ? [
+      { ...entry, entity_id: renamed },
+      { ...entry, id: "another-id", config_entry_id: "entry-2" },
+    ] : [entry]);
+    expect(resolveEntities(updated, ENTITIES.state, identity).entities.state).toBe(renamed);
+    expect(() => resolveEntities(updated.filter((entry) => entry.id !== identity.stateId), ENTITIES.state, identity))
+      .toThrow(EntityResolutionError);
+    expect(() => resolveEntities(updated.map((entry) => ({ ...entry, device_id: "changed" })), ENTITIES.state, identity))
+      .toThrow("no longer matches the original AppKettle");
   });
 
   it.each([

@@ -7,11 +7,26 @@
 import type { Entities, Role } from "./model";
 
 export interface RegistryEntry {
+  id?: string;
   entity_id: string;
   platform: string;
   unique_id?: string | null;
   device_id?: string | null;
   config_entry_id?: string | null;
+  disabled_by?: string | null;
+}
+
+interface KettleIdentity {
+  stateId: string;
+  uniqueId: string;
+  deviceId: string;
+  configEntryId: string;
+}
+
+export interface ResolvedKettle {
+  identity: KettleIdentity;
+  entities: Entities;
+  registryIds: Partial<Record<Role, string>>;
 }
 
 export const PLATFORM = "appkettle";
@@ -51,24 +66,32 @@ export const ROLE_NAMES: readonly Role[] = [
 
 export class EntityResolutionError extends Error {}
 
-export function resolveEntities(entries: readonly RegistryEntry[], entityId: string): Entities {
+export function resolveEntities(
+  entries: readonly RegistryEntry[],
+  entityId: string,
+  identity?: KettleIdentity,
+): ResolvedKettle {
   const configured = entries.find(
-    (entry) => entry.entity_id === entityId && entry.platform === PLATFORM,
+    (entry) => entry.platform === PLATFORM &&
+      (identity === undefined ? entry.entity_id === entityId : entry.id === identity.stateId),
   );
   const uniqueId = configured?.unique_id;
-  if (
-    configured === undefined ||
-    typeof uniqueId !== "string" ||
-    !configured.device_id ||
-    !configured.config_entry_id
-  ) {
+  const deviceId = configured?.device_id;
+  const configEntryId = configured?.config_entry_id;
+  if (typeof uniqueId !== "string" ||
+      typeof deviceId !== "string" || !deviceId ||
+      typeof configEntryId !== "string" || !configEntryId) {
     throw new EntityResolutionError(`${entityId} is not an AppKettle entity`);
+  }
+  if (identity !== undefined &&
+      (uniqueId !== identity.uniqueId || deviceId !== identity.deviceId || configEntryId !== identity.configEntryId)) {
+    throw new EntityResolutionError(`${entityId} no longer matches the original AppKettle`);
   }
 
   const siblings = entries.filter((entry) =>
     entry.platform === PLATFORM &&
-    entry.device_id === configured.device_id &&
-    entry.config_entry_id === configured.config_entry_id,
+    entry.device_id === deviceId &&
+    entry.config_entry_id === configEntryId,
   );
   // The required state sensor supplies the prefix even for diagnostic anchors.
   const [stateDomain, stateKey] = ROLES.state;
@@ -90,19 +113,29 @@ export function resolveEntities(entries: readonly RegistryEntry[], entityId: str
   }
 
   const entities: Entities = {};
+  const registryIds: ResolvedKettle["registryIds"] = {};
   for (const role of ROLE_NAMES) {
     const [domain, roleKey] = ROLES[role];
     const matches = siblings.filter(
       (entry) => entry.unique_id === `${prefix}_${roleKey}` && entry.entity_id.startsWith(`${domain}.`),
     );
     const [match] = matches;
-    if (match !== undefined && matches.length === 1) {
+    if (matches.length === 1 && typeof match?.id === "string" && match.id && match.disabled_by == null) {
       entities[role] = match.entity_id;
+      registryIds[role] = match.id;
     }
   }
-  const missing = REQUIRED.filter((role) => entities[role] === undefined);
-  if (missing.length > 0) {
+  const stateId = registryIds.state;
+  if (stateId === undefined || registryIds.connected === undefined) {
+    const missing = REQUIRED.filter((role) => entities[role] === undefined);
     throw new EntityResolutionError(`AppKettle entities not found: ${missing.join(", ")}`);
   }
-  return entities;
+  if (identity !== undefined && stateId !== identity.stateId) {
+    throw new EntityResolutionError(`${entityId} no longer matches the original AppKettle`);
+  }
+  return {
+    identity: { stateId, uniqueId: `${prefix}_${stateKey}`, deviceId, configEntryId },
+    entities,
+    registryIds,
+  };
 }

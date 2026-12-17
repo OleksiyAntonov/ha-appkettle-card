@@ -49,7 +49,7 @@ system repository ([ownership](index.md#ownership)).
 | FR-CARD-006 | [Functional](functional.md) | STK-001 | Implemented | `lastTemperature()`, `reportedTarget` in `src/model.ts` | `tests/card/model.test.ts` lastTemperature, `tests/card/appkettle-card.test.ts` display |
 | FR-CARD-007 | [Functional](functional.md) | STK-001 | Implemented | `waterLevel()` in `src/model.ts`, `WATER_SCALE` in `src/artwork.ts` | `tests/card/model.test.ts` waterLevel, visual check |
 | FR-CARD-008 | [Functional](functional.md) | STK-001 | Implemented | `formatHeatingTime()` in `src/model.ts` | `tests/card/model.test.ts` formatHeatingTime |
-| FR-CARD-009 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Command gates in `model()`, `sendAction()` | `tests/card/model.test.ts` model, `tests/card/appkettle-card.test.ts` sendAction |
+| FR-CARD-009 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Command gates and request locks in `model()`, `AppKettleCard` and `sendAction()` | `tests/card/model.test.ts` model, `tests/card/appkettle-card.test.ts` settings and commands, sendAction |
 | FR-CARD-010 | [Functional](functional.md) | STK-001, STK-002 | Implemented | `resolveEntities()` in `src/entities.ts`, lookup lifecycle in `AppKettleCard` | `tests/card/entities.test.ts`, `tests/card/appkettle-card.test.ts` entity resolution |
 | FR-CARD-011 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Confirmation in `AppKettleCard` | `tests/card/appkettle-card.test.ts` settings and commands |
 | FR-CARD-012 | [Functional](functional.md) | STK-001 | Implemented | `fullscreen` attribute, `STYLE` in `src/styles.ts` | `tests/card/appkettle-card.test.ts` configuration, visual check |

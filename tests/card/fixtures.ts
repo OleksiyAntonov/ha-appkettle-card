@@ -22,8 +22,9 @@ export const ENTITIES: Required<Entities> = {
 };
 
 export function registry(): RegistryEntry[] {
-  return ROLE_NAMES.map((role) => {
+  return ROLE_NAMES.map((role, index) => {
     return {
+      id: String(index + 1).padStart(32, "0"),
       entity_id: ENTITIES[role],
       platform: "appkettle",
       unique_id: `${IMEI}_${ROLES[role][1]}`,

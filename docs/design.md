@@ -49,17 +49,32 @@ library; the card adds no second path to the kettle.
 
 ## Entity lookup
 
-The mounted card requests `config/entity_registry/list` once and caches
-the resolved entities. A failed lookup shows the error and schedules
-another lookup after 5 seconds, independently of Home Assistant state
-updates and the 30-second display refresh. Changing the configured entity
-or removing the card invalidates the old request and cancels its retry.
-Only entity discovery is retried, never a device command.
+The mounted card requests `config/entity_registry/list` for its display
+bindings and refreshes them on `entity_registry_updated` and reconnect.
+A failed lookup shows the error and schedules another lookup after 5
+seconds, independently of state updates and the 30-second display refresh.
+Changing the configured entity or removing the card invalidates the old
+request and cancels its retry. Only discovery is retried, never a command.
 
 The configured entity can be a diagnostic sensor or another AppKettle
 entity the card does not display. The required state sensor's exact suffix
 identifies the kettle prefix without splitting or guessing the configured
-entity's suffix. Missing or ambiguous identities fail before binding controls.
+entity's suffix. Subsequent lookups follow that state sensor's registry ID
+and recheck the original device, config entry and unique ID. Recycling a
+configured entity ID does not switch the card to another kettle.
+Missing or ambiguous identities fail before binding controls.
+
+Each user action reads the registry again, verifies that the selected control
+has the same entity and registry IDs, and checks its gates in the latest
+states. Heating settings must still match the user's confirmation. The
+direct Home Assistant services take a string entity ID, so the final registry
+check and service dispatch are not atomic.
+
+Stop has its own in-flight slot and suppresses a previously confirmed start
+that has not yet been dispatched. An already dispatched service cannot be
+cancelled by the card. Temporary action locks leave range inputs focused;
+real unavailability still disables them. Action errors are kept with the
+current configuration across language or fullscreen changes.
 
 ## Water level
 
