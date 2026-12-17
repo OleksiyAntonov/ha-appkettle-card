@@ -25,8 +25,9 @@ shown as an error in place of the card.
 
 ## Styling
 
-The card uses a stacked layout in a narrow dashboard column, even on a wide
-screen. The panels sit side by side when the card's content is at least 600 px wide.
+The card always uses one column. The target temperature sits above the kettle
+and thermometer, followed by the keep-warm settings and action buttons.
+On wide dashboards the content stays centered and is at most 480 px wide.
 
 | CSS variable | Default | Description |
 | --- | --- | --- |

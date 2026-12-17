@@ -52,7 +52,7 @@ system repository ([ownership](index.md#ownership)).
 | FR-CARD-009 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Command gates and request locks in `model()`, `AppKettleCard` and `sendAction()` | `tests/card/model.test.ts` model, `tests/card/appkettle-card.test.ts` settings and commands, sendAction |
 | FR-CARD-010 | [Functional](functional.md) | STK-001, STK-002 | Implemented | `resolveEntities()` in `src/entities.ts`, lookup lifecycle in `AppKettleCard` | `tests/card/entities.test.ts`, `tests/card/appkettle-card.test.ts` entity resolution |
 | FR-CARD-011 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Confirmation in `AppKettleCard` | `tests/card/appkettle-card.test.ts` settings and commands |
-| FR-CARD-012 | [Functional](functional.md) | STK-001 | Implemented | `fullscreen` attribute, `STYLE` in `src/styles.ts` | `tests/card/appkettle-card.test.ts` configuration, visual check |
+| FR-CARD-012 | [Functional](functional.md) | STK-001 | Implemented | `fullscreen` attribute, `STYLE` in `src/styles.ts` | `tests/card/appkettle-card.test.ts` configuration; browser layout check at phone and desktop widths |
 | FR-CARD-013 | [Functional](functional.md) | STK-001 | Implemented | `texts()` and `formatError()` in `src/i18n.ts` | `tests/card/model.test.ts` texts, `tests/card/appkettle-card.test.ts` localization |
 | NFR-CARD-001 | [Non-functional](non-functional.md) | STK-001 | Implemented | `element()` helper (`textContent`, no `innerHTML`) in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` display |
 | NFR-CARD-002 | [Non-functional](non-functional.md) | STK-003, STK-005 | Implemented | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`, inspection of `package.json` (dev dependencies only) |
