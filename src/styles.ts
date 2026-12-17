@@ -8,7 +8,8 @@ export const STYLE = `
   :host([fullscreen]) { position:fixed; inset:0; z-index:1; }
   * { box-sizing:border-box; }
   ha-card { display:grid; grid-template-rows:44px minmax(0,1fr); gap:8px;
-    height:var(--appkettle-card-height,640px); padding:12px; overflow:hidden; }
+    height:var(--appkettle-card-height,640px); padding:12px; overflow:hidden;
+    container:appkettle / inline-size; }
   :host([fullscreen]) ha-card { height:100%; border:0; border-radius:0;
     padding:calc(var(--appkettle-inset-top,8px) + env(safe-area-inset-top, 0px))
       calc(12px + env(safe-area-inset-right, 0px))
@@ -37,7 +38,8 @@ export const STYLE = `
   .metric span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
   ha-icon { --mdc-icon-size:24px; flex:none; }
   .volume { color:var(--primary-color,#58b9f1); }
-  .layout { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; gap:8px; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto; min-height:0; gap:8px; }
   .scene-panel { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; gap:8px; }
   .scene { display:grid; grid-template-columns:minmax(0,1fr) 40px; min-height:0; gap:8px; }
   .kettle { position:relative; width:100%; height:100%; min-height:0; }
@@ -87,7 +89,7 @@ export const STYLE = `
   .error { margin:8px 0; color:var(--error-color,#ff8a80); white-space:pre-wrap; }
   .notice { padding:16px; }
   [hidden] { display:none !important; }
-  @media (orientation:landscape) and (min-width:600px) {
+  @container appkettle (min-width:600px) {
     .layout { grid-template-columns:minmax(0,1fr) minmax(250px,1fr); grid-template-rows:minmax(0,1fr); gap:18px; }
     .controls { align-self:center; }
     .settings { gap:0; }

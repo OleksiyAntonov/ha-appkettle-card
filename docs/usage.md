@@ -14,7 +14,7 @@ entity: sensor.kettle_status
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor. The card finds the kettle's other entities through the entity registry. |
+| `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor or a diagnostic sensor. The card finds the kettle's other entities through the entity registry. |
 | `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. Default: `false`. |
 
 The card shows the water volume, status, temperature, boil target and
@@ -24,6 +24,9 @@ configuration, or an entity that does not belong to an AppKettle kettle, is
 shown as an error in place of the card.
 
 ## Styling
+
+The card uses a stacked layout in a narrow dashboard column, even on a wide
+screen. The panels sit side by side when the card's content is at least 600 px wide.
 
 | CSS variable | Default | Description |
 | --- | --- | --- |

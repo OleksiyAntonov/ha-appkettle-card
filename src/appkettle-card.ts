@@ -241,6 +241,7 @@ export class AppKettleCard extends HTMLElement {
     this.#config = next;
     this.toggleAttribute("fullscreen", next.fullscreen);
     this.#render();
+    this.#update();
     void this.#resolve();
   }
 

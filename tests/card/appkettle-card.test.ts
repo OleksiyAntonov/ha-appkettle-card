@@ -150,11 +150,12 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(current.callService).not.toHaveBeenCalled();
   });
 
-  it("keeps entities when only the options change", async () => {
-    const { element, root, hass: current } = await mounted();
+  it("keeps telemetry and command gates current when only the options change", async () => {
+    const { element, root, hass: current } = await mounted(hass(states({ state: "heating" })));
     element.setConfig({ entity: ENTITIES.state, fullscreen: true });
-    element.hass = current;
-    expect(root.querySelector("[data-action=boil]")).not.toBeNull();
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("01:05");
+    expect(button(root, "[data-action=boil]").disabled).toBe(true);
     expect(current.callWS).toHaveBeenCalledOnce();
   });
 

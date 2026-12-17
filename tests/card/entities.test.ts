@@ -15,6 +15,37 @@ describe("resolveEntities (FR-CARD-010)", () => {
     expect(entities.reportedTarget).toBe(ENTITIES.reportedTarget);
   });
 
+  it("accepts a diagnostic sensor as the configured entity without treating it as volume", () => {
+    const prefix = `${IMEI}_fixture`;
+    const raw = {
+      entity_id: "sensor.test_kettle_raw_level",
+      platform: "appkettle",
+      unique_id: `${prefix}_water_level_raw`,
+      device_id: "device-1",
+      config_entry_id: "entry-1",
+    };
+    const siblings = registry().map((entry) => ({
+      ...entry,
+      unique_id: entry.unique_id?.replace(IMEI, prefix) ?? null,
+    }));
+
+    expect(resolveEntities([...siblings, raw], raw.entity_id)).toEqual(ENTITIES);
+    expect(() => resolveEntities([...siblings, { ...raw, config_entry_id: "entry-2" }], raw.entity_id))
+      .toThrow(EntityResolutionError);
+  });
+
+  it("rejects an ambiguous identity within the same device and config entry", () => {
+    const entries = [
+      ...registry(),
+      ...registry().map((entry) => ({
+        ...entry,
+        entity_id: `${entry.entity_id}_other`,
+        unique_id: entry.unique_id?.replace(IMEI, `${IMEI}_other`) ?? null,
+      })),
+    ];
+    expect(() => resolveEntities(entries, `${ENTITIES.volume}_other`)).toThrow(EntityResolutionError);
+  });
+
   it("ignores other devices, platforms, domains and duplicates", () => {
     const volume = { entity_id: ENTITIES.volume, platform: "appkettle", unique_id: `${IMEI}_volume`, device_id: "device-1", config_entry_id: "entry-1" };
     const entries = [

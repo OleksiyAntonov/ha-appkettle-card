@@ -49,11 +49,6 @@ export const ROLE_NAMES: readonly Role[] = [
   "stop",
 ];
 
-// Longest key first: "boil_target_temperature" also ends with "_target_temperature".
-const KEYS = [...new Set(Object.values(ROLES).map(([, key]) => key))].sort(
-  (a, b) => b.length - a.length,
-);
-
 export class EntityResolutionError extends Error {}
 
 export function resolveEntities(entries: readonly RegistryEntry[], entityId: string): Entities {
@@ -61,27 +56,44 @@ export function resolveEntities(entries: readonly RegistryEntry[], entityId: str
     (entry) => entry.entity_id === entityId && entry.platform === PLATFORM,
   );
   const uniqueId = configured?.unique_id;
-  const key = KEYS.find((candidate) => uniqueId?.endsWith(`_${candidate}`) === true);
   if (
     configured === undefined ||
     typeof uniqueId !== "string" ||
-    key === undefined ||
     !configured.device_id ||
     !configured.config_entry_id
   ) {
     throw new EntityResolutionError(`${entityId} is not an AppKettle entity`);
   }
-  const prefix = uniqueId.slice(0, -(key.length + 1));
+
+  const siblings = entries.filter((entry) =>
+    entry.platform === PLATFORM &&
+    entry.device_id === configured.device_id &&
+    entry.config_entry_id === configured.config_entry_id,
+  );
+  // The required state sensor supplies the prefix even for diagnostic anchors.
+  const [stateDomain, stateKey] = ROLES.state;
+  const stateSuffix = `_${stateKey}`;
+  const prefixes = new Set<string>();
+  for (const entry of siblings) {
+    const id = entry.unique_id;
+    if (typeof id !== "string" || !id.endsWith(stateSuffix) || !entry.entity_id.startsWith(`${stateDomain}.`)) {
+      continue;
+    }
+    const prefix = id.slice(0, -stateSuffix.length);
+    if (prefix && uniqueId.startsWith(`${prefix}_`) && uniqueId.length > prefix.length + 1) {
+      prefixes.add(prefix);
+    }
+  }
+  const [prefix, otherPrefix] = prefixes;
+  if (prefix === undefined || otherPrefix !== undefined) {
+    throw new EntityResolutionError(`${entityId} does not match a single AppKettle state sensor identity`);
+  }
+
   const entities: Entities = {};
   for (const role of ROLE_NAMES) {
     const [domain, roleKey] = ROLES[role];
-    const matches = entries.filter(
-      (entry) =>
-        entry.platform === PLATFORM &&
-        entry.device_id === configured.device_id &&
-        entry.config_entry_id === configured.config_entry_id &&
-        entry.unique_id === `${prefix}_${roleKey}` &&
-        entry.entity_id.startsWith(`${domain}.`),
+    const matches = siblings.filter(
+      (entry) => entry.unique_id === `${prefix}_${roleKey}` && entry.entity_id.startsWith(`${domain}.`),
     );
     const [match] = matches;
     if (match !== undefined && matches.length === 1) {
