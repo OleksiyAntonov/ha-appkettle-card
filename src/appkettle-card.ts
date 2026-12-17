@@ -5,7 +5,7 @@
 
 import { KETTLE_IMAGE, VIEW_BOX, WATER_SCALE, WINDOW, WINDOW_PATH } from "./artwork";
 import { EntityResolutionError, type RegistryEntry, type ResolvedKettle, resolveEntities } from "./entities";
-import { type Language, language, type Texts, texts } from "./i18n";
+import { formatError, type Language, language, LocalizedError, type Texts, texts } from "./i18n";
 import {
   type CommandKey,
   type Entities,
@@ -84,14 +84,10 @@ function isRegistryEntry(value: unknown): value is RegistryEntry {
   return isRecord(value) && typeof value.entity_id === "string" && typeof value.platform === "string";
 }
 
-function errorMessage(error: unknown): string {
-  return isRecord(error) && typeof error.message === "string" && error.message.trim() ? error.message : String(error);
-}
-
 async function readRegistry(hass: HomeAssistant): Promise<RegistryEntry[]> {
   const entries = await hass.callWS({ type: "config/entity_registry/list" });
   if (!Array.isArray(entries)) {
-    throw new EntityResolutionError("Invalid entity registry response");
+    throw new EntityResolutionError("invalidRegistry");
   }
   return entries.filter(isRegistryEntry);
 }
@@ -143,16 +139,16 @@ export async function sendAction(
       value > max ||
       current[key] === null
     ) {
-      throw new Error("Invalid or unavailable setting");
+      throw new LocalizedError("invalidSetting", { setting: key });
     }
     if (key === "duration" && current.durationLocked) {
-      throw new Error("Duration is locked while keeping warm");
+      throw new LocalizedError("durationLocked");
     }
     await hass.callService("number", "set_value", { entity_id: entityId, value });
     return;
   }
   if (entityId === undefined || !current[key]) {
-    throw new Error("Command unavailable");
+    throw new LocalizedError("commandUnavailable", { command: key });
   }
   await hass.callService("button", "press", { entity_id: entityId });
 }
@@ -240,7 +236,7 @@ export class AppKettleCard extends HTMLElement {
   #hass?: HomeAssistant;
   #kettle: ResolvedKettle | undefined;
   #identity: ResolvedKettle["identity"] | undefined;
-  #resolveError: string | undefined;
+  #resolveError: { error: unknown } | undefined;
   #registryRequest: symbol | undefined;
   #registryVersion = 0;
   #resolvedVersion = -1;
@@ -250,7 +246,8 @@ export class AppKettleCard extends HTMLElement {
   #language?: Language;
   #view: View | undefined;
   #operations = { control: false, stop: false, stopCount: 0 };
-  #actionError: string | undefined;
+  #actionError: { error: unknown } | undefined;
+  #editingSettings = new Map<SettingKey, symbol>();
   #timer: ReturnType<typeof setInterval> | undefined;
   readonly #root: ShadowRoot;
 
@@ -318,6 +315,7 @@ export class AppKettleCard extends HTMLElement {
   #resetActions(): void {
     this.#operations = { control: false, stop: false, stopCount: 0 };
     this.#actionError = undefined;
+    this.#editingSettings.clear();
   }
 
   #cancelResolution(): void {
@@ -447,7 +445,7 @@ export class AppKettleCard extends HTMLElement {
     if ("error" in result) {
       console.error("AppKettle entity resolution failed", result.error);
       this.#kettle = undefined;
-      this.#resolveError = errorMessage(result.error);
+      this.#resolveError = { error: result.error };
       this.#retryTimer = setTimeout(() => {
         this.#retryTimer = undefined;
         void this.#resolve();
@@ -468,13 +466,16 @@ export class AppKettleCard extends HTMLElement {
     if (this.#config === undefined || this.#language === undefined) {
       return;
     }
+    this.#editingSettings.clear();
     const t = this.#texts;
     const style = element("style", { text: STYLE });
     if (this.#kettle === undefined) {
       this.#view = undefined;
       const notice = element("div", {
         className: this.#resolveError === undefined ? "notice" : "notice error",
-        text: this.#resolveError ?? t.loading,
+        text: this.#resolveError === undefined
+          ? t.loading
+          : formatError(this.#resolveError.error, this.#language ?? "en"),
         attributes: { role: this.#resolveError === undefined ? "status" : "alert" },
       });
       this.#root.replaceChildren(style, element("ha-card", {}, [notice]));
@@ -553,10 +554,17 @@ export class AppKettleCard extends HTMLElement {
       });
       const output = element("output");
       input.addEventListener("input", () => {
+        this.#editingSettings.set(key, Symbol());
         output.textContent = `${input.value} ${unit}`;
       });
       input.addEventListener("change", () => {
-        void this.#act(key, Number(input.value));
+        const edit = this.#editingSettings.get(key);
+        void this.#act(key, Number(input.value)).finally(() => {
+          if (this.#editingSettings.get(key) === edit) {
+            this.#editingSettings.delete(key);
+          }
+          this.#update();
+        });
       });
       input.addEventListener("keydown", (event) => {
         if (input.getAttribute("aria-disabled") === "true" && RANGE_KEYS.has(event.key)) {
@@ -564,6 +572,7 @@ export class AppKettleCard extends HTMLElement {
         }
       });
       input.addEventListener("blur", () => {
+        this.#editingSettings.delete(key);
         this.#update();
       });
       inputs.push(input);
@@ -727,7 +736,7 @@ export class AppKettleCard extends HTMLElement {
       } else {
         input.removeAttribute("aria-disabled");
       }
-      if (this.#root.activeElement !== input || input.disabled) {
+      if (!this.#editingSettings.has(key)) {
         if (value !== null) {
           input.value = String(value);
         }
@@ -749,7 +758,9 @@ export class AppKettleCard extends HTMLElement {
       button.disabled = !online || !isCommand(key) || !m[key] || (key === "stop" ? this.#operations.stop : busy);
     }
     view.error.hidden = this.#actionError === undefined;
-    view.error.textContent = this.#actionError === undefined ? "" : `${t.failed}: ${this.#actionError}`;
+    view.error.textContent = this.#actionError === undefined
+      ? ""
+      : `${t.failed}: ${formatError(this.#actionError.error, this.#language ?? "en")}`;
   }
 
   // FR-CARD-011: boil and keep-warm need confirmation; stop never does.
@@ -769,7 +780,7 @@ export class AppKettleCard extends HTMLElement {
     if (key === "boil" || key === "warm") {
       confirmed = model(hass.states, kettle.entities);
       if (!confirmed[key]) {
-        this.#actionError = `${t[key]} — ${t.unavailable}`;
+        this.#actionError = { error: new LocalizedError("actionUnavailable", { action: key }) };
         this.#update();
         return;
       }
@@ -799,19 +810,19 @@ export class AppKettleCard extends HTMLElement {
       const current = resolveEntities(entries, config.entity, kettle.identity);
       if (!latest.connection.connected || version !== this.#registryVersion ||
           kettle.entities[key] !== current.entities[key] || kettle.registryIds[key] !== current.registryIds[key]) {
-        throw new Error(this.#texts.bindingChanged);
+        throw new LocalizedError("bindingChanged");
       }
       if (confirmed !== undefined) {
         const settings = model(latest.states, current.entities);
         if (confirmed.duration !== settings.duration || (key === "boil" && confirmed.target !== settings.target)) {
-          throw new Error(this.#texts.settingsChanged);
+          throw new LocalizedError("settingsChanged");
         }
       }
       await sendAction(latest, current.entities, key, value);
     } catch (error) {
       console.error("AppKettle card action failed", error);
       if (this.#operations === operations) {
-        this.#actionError = errorMessage(error);
+        this.#actionError = { error };
       }
     } finally {
       operations[slot] = false;

@@ -78,6 +78,11 @@ that has not yet been dispatched. An already dispatched service cannot be
 cancelled by the card. Temporary action locks leave range inputs focused;
 real unavailability still disables them. Action errors are kept with the
 current configuration across language or fullscreen changes.
+Locally generated registry and action-validation errors use translated message
+keys with parameters. Backend-provided error details remain unchanged. A
+focused range input reconciles with Home Assistant settings unless the user
+has an active, uncommitted slider edit; ending or cancelling that edit
+reconciles the displayed value without moving focus.
 
 On WebSocket disconnection, the card evaluates an empty state map so cached
 measurements and status are not presented as current. It refreshes the

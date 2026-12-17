@@ -15,9 +15,7 @@ export interface Texts {
   states: Record<string, string>;
   confirm: string;
   failed: string;
-  bindingChanged: string;
-  settingsChanged: string;
-  unavailable: string;
+  errors: Record<ErrorKey, string>;
   image: string;
   remaining: string;
   reportedTarget: string;
@@ -29,6 +27,50 @@ export interface Texts {
   ago: (minutes: number) => string;
   lastTemperature: string;
   loading: string;
+}
+
+export type ErrorKey =
+  | "invalidRegistry"
+  | "notAppKettleEntity"
+  | "identityChanged"
+  | "ambiguousIdentity"
+  | "missingEntities"
+  | "invalidSetting"
+  | "durationLocked"
+  | "commandUnavailable"
+  | "actionUnavailable"
+  | "bindingChanged"
+  | "settingsChanged";
+
+export class LocalizedError extends Error {
+  constructor(
+    readonly key: ErrorKey,
+    readonly parameters: Readonly<Record<string, string>> = {},
+  ) {
+    super(key);
+  }
+}
+
+export function formatError(error: unknown, code: Language): string {
+  if (error instanceof LocalizedError) {
+    const t = texts(code);
+    const localizedValues: Record<string, string> = {
+      target: t.target,
+      duration: t.duration,
+      boil: t.boil,
+      warm: t.warm,
+      stop: t.stop,
+    };
+    const parameters = Object.fromEntries(
+      Object.entries(error.parameters).map(([key, value]) => [key, localizedValues[value] ?? value]),
+    );
+    return t.errors[error.key].replace(/\{(\w+)\}/g, (placeholder, key: string) => parameters[key] ?? placeholder);
+  }
+  if (typeof error === "object" && error !== null && "message" in error &&
+      typeof error.message === "string" && error.message.trim()) {
+    return error.message;
+  }
+  return String(error);
 }
 
 const EN: Texts = {
@@ -51,9 +93,19 @@ const EN: Texts = {
   },
   confirm: "Start only with water in the kettle and under supervision.",
   failed: "Action failed",
-  bindingChanged: "The kettle's entity mapping changed. Check the card and try again.",
-  settingsChanged: "The kettle settings changed. Check them and confirm again.",
-  unavailable: "Unavailable",
+  errors: {
+    invalidRegistry: "Invalid entity registry response",
+    notAppKettleEntity: "{entity} is not an AppKettle entity",
+    identityChanged: "{entity} no longer matches the original AppKettle",
+    ambiguousIdentity: "{entity} does not match a single AppKettle state sensor identity",
+    missingEntities: "Required AppKettle entities are missing",
+    invalidSetting: "Invalid or unavailable setting: {setting}",
+    durationLocked: "Duration is locked while keeping warm",
+    commandUnavailable: "Command unavailable: {command}",
+    actionUnavailable: "{action} — Unavailable",
+    bindingChanged: "The kettle's entity mapping changed. Check the card and try again.",
+    settingsChanged: "The kettle settings changed. Check them and confirm again.",
+  },
   image: "Kettle image could not be loaded",
   remaining: "Keep-warm time remaining",
   reportedTarget: "Target reported by the kettle",
@@ -93,9 +145,19 @@ const DE: Texts = {
   },
   confirm: "Nur mit Wasser im Kocher und unter Aufsicht starten.",
   failed: "Aktion fehlgeschlagen",
-  bindingChanged: "Die Entitätszuordnung hat sich geändert. Karte prüfen und erneut versuchen.",
-  settingsChanged: "Die Einstellungen haben sich geändert. Bitte prüfen und erneut bestätigen.",
-  unavailable: "Nicht verfügbar",
+  errors: {
+    invalidRegistry: "Ungültige Antwort aus dem Entitätsregister",
+    notAppKettleEntity: "{entity} ist keine AppKettle-Entität",
+    identityChanged: "{entity} gehört nicht mehr zum ursprünglich ausgewählten AppKettle",
+    ambiguousIdentity: "{entity} lässt sich keinem eindeutigen AppKettle-Statussensor zuordnen",
+    missingEntities: "Erforderliche AppKettle-Entitäten fehlen",
+    invalidSetting: "Einstellung ungültig oder nicht verfügbar: {setting}",
+    durationLocked: "Die Warmhaltedauer ist während des Warmhaltens gesperrt",
+    commandUnavailable: "Befehl nicht verfügbar: {command}",
+    actionUnavailable: "{action} — nicht verfügbar",
+    bindingChanged: "Die Entitätszuordnung hat sich geändert. Karte prüfen und erneut versuchen.",
+    settingsChanged: "Die Einstellungen haben sich geändert. Bitte prüfen und erneut bestätigen.",
+  },
   image: "Wasserkocher-Bild konnte nicht geladen werden",
   remaining: "Verbleibende Warmhaltezeit",
   reportedTarget: "Vom Kocher gemeldete Zieltemperatur",

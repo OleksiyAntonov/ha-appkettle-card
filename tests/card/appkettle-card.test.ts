@@ -12,6 +12,7 @@ import {
   sendAction,
   validateConfig,
 } from "../../src/appkettle-card";
+import { formatError, language, LocalizedError } from "../../src/i18n";
 import type { States } from "../../src/model";
 import { ENTITIES, registry, states } from "./fixtures";
 
@@ -111,6 +112,25 @@ describe("registration (FR-CARD-001)", () => {
   });
 });
 
+describe("localized errors (FR-CARD-013)", () => {
+  it("translates local errors and preserves backend error details", () => {
+    expect(formatError(new LocalizedError("invalidSetting", { setting: "target" }), language("de-DE")))
+      .toBe("Einstellung ungültig oder nicht verfügbar: Zieltemperatur");
+    expect(formatError(new LocalizedError("invalidSetting", { setting: "duration" }), language("de-DE")))
+      .toBe("Einstellung ungültig oder nicht verfügbar: Warmhaltedauer");
+    expect(formatError(new LocalizedError("commandUnavailable", { command: "boil" }), language("de-DE")))
+      .toBe("Befehl nicht verfügbar: Aufheizen");
+    expect(formatError(new LocalizedError("actionUnavailable", { action: "warm" }), language("de-DE")))
+      .toBe("Warmhalten starten — nicht verfügbar");
+    expect(formatError({ code: "denied", message: "Backend message" }, language("de-DE")))
+      .toBe("Backend message");
+    expect(formatError(new Error("Backend exception"), language("de-DE"))).toBe("Backend exception");
+    expect(formatError({ code: "denied" }, language("de-DE"))).toBe("[object Object]");
+    expect(formatError({ message: " " }, language("de-DE"))).toBe("[object Object]");
+    expect(formatError(null, language("de-DE"))).toBe("null");
+  });
+});
+
 describe("configuration (FR-CARD-002)", () => {
   it.each([null, "text", {}, { entity: "" }, { entity: "Not An Entity" }, { entity: ENTITIES.state, fullscreen: "yes" }])(
     "rejects %j",
@@ -182,6 +202,19 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(element.shadowRoot?.querySelector("[role=alert]:not([hidden])")).toBeNull();
     expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
     expect(current.callService).not.toHaveBeenCalled();
+  });
+
+  it("localizes locally generated registry failures but preserves backend messages", async () => {
+    const invalid = hass(states(), "de-DE");
+    invalid.callWS = vi.fn().mockResolvedValue([{ entity_id: ENTITIES.state, platform: "other" }]);
+    const first = await mounted(invalid);
+    expect(first.root.querySelector("[role=alert]")?.textContent)
+      .toBe(`${ENTITIES.state} ist keine AppKettle-Entität`);
+
+    const backend = hass(states(), "de-DE");
+    backend.callWS = vi.fn().mockRejectedValue({ code: "unknown_error", message: "Backend message" });
+    const second = await mounted(backend);
+    expect(second.root.querySelector("[role=alert]")?.textContent).toBe("Backend message");
   });
 
   it("refreshes renamed bindings and revalidates the action if the old ID is reused before notification", async () => {
@@ -316,6 +349,58 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(root.querySelector(".remaining-time span")?.textContent).toBe("01:05");
     expect(button(root, "[data-action=boil]").disabled).toBe(true);
     expect(current.callWS).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles focused sliders with Home Assistant updates when the user is not editing", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.focus();
+    current.states = states({ target: "95" });
+    element.hass = current;
+    expect(root.activeElement).toBe(target);
+    expect(target.value).toBe("95");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
+
+    const duration = query(root, "input[data-setting=duration]", HTMLInputElement);
+    duration.focus();
+    current.states = states({ target: "95", duration: "15" });
+    element.hass = current;
+    expect(root.activeElement).toBe(duration);
+    expect(duration.value).toBe("15");
+    expect(duration.closest(".setting")?.querySelector("output")?.textContent).toBe("15 min");
+  });
+
+  it("preserves a slider draft during editing and reconciles it when editing ends", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.focus();
+    target.value = "90";
+    target.dispatchEvent(new Event("input"));
+
+    current.states = states({ target: "95" });
+    element.hass = current;
+    expect(root.activeElement).toBe(target);
+    expect(target.value).toBe("90");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("90 °C");
+
+    target.dispatchEvent(new Event("blur"));
+    expect(target.value).toBe("95");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
+  });
+
+  it("reconciles an edited slider when configuration rebuilds its view", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.value = "90";
+    target.dispatchEvent(new Event("input"));
+    current.states = states({ target: "95" });
+
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+
+    const refreshed = query(root, "input[data-setting=target]", HTMLInputElement);
+    expect(refreshed).not.toBe(target);
+    expect(refreshed.value).toBe("95");
+    expect(refreshed.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
   });
 
   it.each(["success", "failure"])("ignores a stale %s after the entity changes", async (outcome) => {
@@ -594,11 +679,15 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     expect(h.callService).toHaveBeenCalledExactlyOnceWith("button", "press", { entity_id: ENTITIES.stop });
   });
 
-  it("requires a fresh confirmation if the heating settings change during verification", async () => {
+  it.each([
+    ["en", "Check them and confirm again"],
+    ["de-DE", "Bitte prüfen und erneut bestätigen"],
+  ])("localizes the fresh-confirmation error (%s) if settings change during verification", async (locale, message) => {
     vi.stubGlobal("confirm", vi.fn(() => true));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const lookup = deferred<unknown>();
-    const { element, root, hass: h } = await mounted();
+    const current = hass(states(), locale);
+    const { element, root, hass: h } = await mounted(current);
     h.callWS = vi.fn(() => lookup.promise);
     button(root, "[data-action=boil]").click();
     h.states = states({ target: "95" });
@@ -606,7 +695,25 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     lookup.resolve(registry());
     await flush();
     expect(h.callService).not.toHaveBeenCalled();
-    expect(root.querySelector(".error")?.textContent).toContain("confirm again");
+    expect(root.querySelector(".error")?.textContent).toContain(message);
+  });
+
+  it("localizes a sendAction validation error after the setting becomes unavailable", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const lookup = deferred<unknown>();
+    const current = hass(states(), "de-DE");
+    const { root, hass: h } = await mounted(current);
+    h.callWS = vi.fn(() => lookup.promise);
+    const input = query(root, "input[data-setting=target]", HTMLInputElement);
+    input.value = "90";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("change"));
+    h.states = states({ target: "unknown" });
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent)
+      .toBe("Aktion fehlgeschlagen: Einstellung ungültig oder nicht verfügbar: Zieltemperatur");
   });
 
   it("does not dispatch an action whose registry lookup finished after reconfiguration", async () => {
@@ -683,18 +790,17 @@ describe("sendAction (FR-CARD-004, FR-CARD-009)", () => {
     ["target", undefined],
     ["duration", 31],
   ] as const)("rejects %s = %s", async (key, value) => {
-    await expect(sendAction(hass(), ENTITIES, key, value)).rejects.toThrow("Invalid or unavailable setting");
+    await expect(sendAction(hass(), ENTITIES, key, value)).rejects.toMatchObject({ key: "invalidSetting" });
   });
 
   it("rejects settings and commands that are unavailable", async () => {
-    await expect(sendAction(hass(states({ target: "unknown" })), ENTITIES, "target", 80)).rejects.toThrow(
-      "Invalid or unavailable setting",
-    );
-    await expect(sendAction(hass(states({ state: "keep_warm" })), ENTITIES, "duration", 5)).rejects.toThrow(
-      "Duration is locked",
-    );
-    await expect(sendAction(hass(states({ state: "heating" })), ENTITIES, "boil")).rejects.toThrow("Command unavailable");
-    await expect(sendAction(hass(), {}, "stop")).rejects.toThrow("Command unavailable");
-    await expect(sendAction(hass(), {}, "target", 80)).rejects.toThrow("Invalid or unavailable setting");
+    await expect(sendAction(hass(states({ target: "unknown" })), ENTITIES, "target", 80))
+      .rejects.toMatchObject({ key: "invalidSetting" });
+    await expect(sendAction(hass(states({ state: "keep_warm" })), ENTITIES, "duration", 5))
+      .rejects.toMatchObject({ key: "durationLocked" });
+    await expect(sendAction(hass(states({ state: "heating" })), ENTITIES, "boil"))
+      .rejects.toMatchObject({ key: "commandUnavailable" });
+    await expect(sendAction(hass(), {}, "stop")).rejects.toMatchObject({ key: "commandUnavailable" });
+    await expect(sendAction(hass(), {}, "target", 80)).rejects.toMatchObject({ key: "invalidSetting" });
   });
 });

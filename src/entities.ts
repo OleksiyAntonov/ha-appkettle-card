@@ -5,6 +5,7 @@
 // by guessing entity IDs.
 
 import type { Entities, Role } from "./model";
+import { LocalizedError } from "./i18n";
 
 export interface RegistryEntry {
   id?: string;
@@ -47,8 +48,6 @@ export const ROLES: Readonly<Record<Role, readonly [string, string]>> = {
   stop: ["button", "stop"],
 };
 
-const REQUIRED: readonly Role[] = ["connected", "state"];
-
 export const ROLE_NAMES: readonly Role[] = [
   "connected",
   "temperature",
@@ -64,7 +63,7 @@ export const ROLE_NAMES: readonly Role[] = [
   "stop",
 ];
 
-export class EntityResolutionError extends Error {}
+export class EntityResolutionError extends LocalizedError {}
 
 export function resolveEntities(
   entries: readonly RegistryEntry[],
@@ -81,11 +80,11 @@ export function resolveEntities(
   if (typeof uniqueId !== "string" ||
       typeof deviceId !== "string" || !deviceId ||
       typeof configEntryId !== "string" || !configEntryId) {
-    throw new EntityResolutionError(`${entityId} is not an AppKettle entity`);
+    throw new EntityResolutionError("notAppKettleEntity", { entity: entityId });
   }
   if (identity !== undefined &&
       (uniqueId !== identity.uniqueId || deviceId !== identity.deviceId || configEntryId !== identity.configEntryId)) {
-    throw new EntityResolutionError(`${entityId} no longer matches the original AppKettle`);
+    throw new EntityResolutionError("identityChanged", { entity: entityId });
   }
 
   const siblings = entries.filter((entry) =>
@@ -109,7 +108,7 @@ export function resolveEntities(
   }
   const [prefix, otherPrefix] = prefixes;
   if (prefix === undefined || otherPrefix !== undefined) {
-    throw new EntityResolutionError(`${entityId} does not match a single AppKettle state sensor identity`);
+    throw new EntityResolutionError("ambiguousIdentity", { entity: entityId });
   }
 
   const entities: Entities = {};
@@ -127,11 +126,10 @@ export function resolveEntities(
   }
   const stateId = registryIds.state;
   if (stateId === undefined || registryIds.connected === undefined) {
-    const missing = REQUIRED.filter((role) => entities[role] === undefined);
-    throw new EntityResolutionError(`AppKettle entities not found: ${missing.join(", ")}`);
+    throw new EntityResolutionError("missingEntities");
   }
   if (identity !== undefined && stateId !== identity.stateId) {
-    throw new EntityResolutionError(`${entityId} no longer matches the original AppKettle`);
+    throw new EntityResolutionError("identityChanged", { entity: entityId });
   }
   return {
     identity: { stateId, uniqueId: `${prefix}_${stateKey}`, deviceId, configEntryId },

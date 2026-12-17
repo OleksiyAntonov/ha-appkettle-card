@@ -74,7 +74,7 @@ describe("resolveEntities (FR-CARD-010)", () => {
     expect(() => resolveEntities(updated.filter((entry) => entry.id !== identity.stateId), ENTITIES.state, identity))
       .toThrow(EntityResolutionError);
     expect(() => resolveEntities(updated.map((entry) => ({ ...entry, device_id: "changed" })), ENTITIES.state, identity))
-      .toThrow("no longer matches the original AppKettle");
+      .toThrow("identityChanged");
   });
 
   it.each([
