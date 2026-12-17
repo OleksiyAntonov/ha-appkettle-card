@@ -25,6 +25,10 @@ export const STYLE = `
     background:var(--secondary-background-color,#253344); font-size:14px; font-weight:600;
     font-variant-numeric:tabular-nums; }
   .center.offline { color:var(--error-color,#ff8a80); }
+  ha-card.reconnecting .telemetry, ha-card.reconnecting .scene { opacity:.45; }
+  @media (prefers-reduced-motion:no-preference) {
+    .telemetry, .scene { transition:opacity .3s; }
+  }
   .center.heating { color:var(--error-color,#ff7f87); }
   .center.warming { color:var(--warning-color,#ffb6bb); }
   @media (prefers-reduced-motion:no-preference) {

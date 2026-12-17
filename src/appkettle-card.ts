@@ -21,6 +21,8 @@ import { STYLE } from "./styles";
 export const CARD_TYPE = "appkettle-card";
 export const REFRESH_MS = 30000;
 export const RESOLVE_RETRY_MS = 5000;
+// FR-CARD-003: a short Home Assistant reconnect keeps dimmed values instead of flashing "Disconnected".
+export const RECONNECT_GRACE_MS = 5000;
 
 export interface AppKettleCardConfig {
   type: string;
@@ -214,6 +216,7 @@ function scaleMarks(): SVGElement[] {
 }
 
 interface View {
+  card: HTMLElement;
   volume: HTMLElement;
   status: HTMLElement;
   statusText: HTMLElement;
@@ -249,6 +252,8 @@ export class AppKettleCard extends HTMLElement {
   #actionError: { error: unknown } | undefined;
   #editingSettings = new Map<SettingKey, symbol>();
   #timer: ReturnType<typeof setInterval> | undefined;
+  #graceTimer: ReturnType<typeof setTimeout> | undefined;
+  #graceExpired = false;
   readonly #root: ShadowRoot;
 
   constructor() {
@@ -280,6 +285,7 @@ export class AppKettleCard extends HTMLElement {
     if (connectionChanged) {
       this.#stopWatchingRegistry();
       this.#cancelResolution();
+      this.#resetGrace();
       this.#kettle = undefined;
       this.#resolveError = undefined;
       this.#resetActions();
@@ -310,6 +316,7 @@ export class AppKettleCard extends HTMLElement {
   disconnectedCallback(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
+    this.#resetGrace();
     this.#stopWatchingRegistry();
     this.#cancelResolution();
     this.#resetActions();
@@ -319,6 +326,28 @@ export class AppKettleCard extends HTMLElement {
     this.#operations = { control: false, stop: false, stopCount: 0 };
     this.#actionError = undefined;
     this.#editingSettings.clear();
+  }
+
+  #resetGrace(): void {
+    clearTimeout(this.#graceTimer);
+    this.#graceTimer = undefined;
+    this.#graceExpired = false;
+  }
+
+  // True while a Home Assistant disconnection is still within the grace period.
+  #reconnecting(online: boolean): boolean {
+    if (online) {
+      this.#resetGrace();
+      return false;
+    }
+    if (this.#graceTimer === undefined && !this.#graceExpired) {
+      this.#graceTimer = setTimeout(() => {
+        this.#graceTimer = undefined;
+        this.#graceExpired = true;
+        this.#update();
+      }, RECONNECT_GRACE_MS);
+    }
+    return !this.#graceExpired;
   }
 
   #cancelResolution(): void {
@@ -647,22 +676,21 @@ export class AppKettleCard extends HTMLElement {
     const error = element("p", { className: "error", attributes: { role: "alert" } });
     error.hidden = true;
 
-    this.#root.replaceChildren(
-      style,
-      element("ha-card", {}, [
-        header,
-        element("div", { className: "layout" }, [
-          element("div", { className: "scene-panel" }, [setting("target"), scene]),
-          element("div", { className: "controls" }, [
-            setting("duration"),
-            element("div", { className: "actions" }, actions),
-            error,
-            imageError,
-          ]),
+    const card = element("ha-card", {}, [
+      header,
+      element("div", { className: "layout" }, [
+        element("div", { className: "scene-panel" }, [setting("target"), scene]),
+        element("div", { className: "controls" }, [
+          setting("duration"),
+          element("div", { className: "actions" }, actions),
+          error,
+          imageError,
         ]),
       ]),
-    );
+    ]);
+    this.#root.replaceChildren(style, card);
     this.#view = {
+      card,
       volume,
       status,
       statusText,
@@ -687,11 +715,19 @@ export class AppKettleCard extends HTMLElement {
     if (this.#hass === undefined || this.#kettle === undefined || view === undefined) {
       return;
     }
-    const m: Model = model(
-      this.#hass.connection.connected ? this.#hass.states : {},
-      this.#kettle.entities,
-    );
+    const online = this.#hass.connection.connected;
+    const reconnecting = this.#reconnecting(online);
+    // Within the grace period the last values stay visible but dimmed and marked.
+    const m: Model = model(online || reconnecting ? this.#hass.states : {}, this.#kettle.entities);
     const t = this.#texts;
+    view.card.classList.toggle("reconnecting", reconnecting);
+    if (reconnecting) {
+      view.card.title = t.reconnecting;
+      view.card.setAttribute("aria-busy", "true");
+    } else {
+      view.card.removeAttribute("title");
+      view.card.removeAttribute("aria-busy");
+    }
     const display = (value: number | null, unit: string): string =>
       value === null ? t.unknown : `${String(value)} ${unit}`;
     // Off the base nothing is measured: "—" instead of "no data".
@@ -740,7 +776,6 @@ export class AppKettleCard extends HTMLElement {
     view.mark.style.bottom = `${String(m.reportedTarget ?? 0)}%`;
     view.markText.textContent = m.reportedTarget === null ? "" : `${String(m.reportedTarget)} °C`;
 
-    const online = this.#hass.connection.connected;
     const busy = this.#operations.control || this.#operations.stop;
     const unavailable = (key: SettingKey): boolean =>
       !online || m[key] === null || (key === "duration" && m.durationLocked);

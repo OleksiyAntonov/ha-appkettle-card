@@ -12,6 +12,7 @@ export interface Texts {
   stop: string;
   unknown: string;
   offline: string;
+  reconnecting: string;
   states: Record<string, string>;
   confirm: string;
   failed: string;
@@ -87,6 +88,7 @@ const EN: Texts = {
   stop: "Stop",
   unknown: "No data",
   offline: "Disconnected",
+  reconnecting: "Reconnecting to Home Assistant; values may be out of date",
   states: {
     off_base: "Off base",
     needs_reseat: "Reseat kettle",
@@ -139,6 +141,7 @@ const DE: Texts = {
   stop: "Stopp",
   unknown: "Keine Daten",
   offline: "Nicht verbunden",
+  reconnecting: "Verbindung zu Home Assistant wird wiederhergestellt; Werte sind evtl. veraltet",
   states: {
     off_base: "Nicht auf der Basis",
     needs_reseat: "Kocher neu aufsetzen",

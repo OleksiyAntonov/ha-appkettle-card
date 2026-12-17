@@ -90,9 +90,15 @@ Alert and setting live-region text is written only when its displayed text
 changes, and an unchanged registry notice is preserved in the DOM, avoiding
 repeated screen-reader announcements during refreshes and retries.
 
-On WebSocket disconnection, the card evaluates an empty state map so cached
-measurements and status are not presented as current. It refreshes the
-display bindings again on reconnect.
+On WebSocket disconnection, settings and commands are disabled at once.
+Brief reconnects (for example when a mobile browser resumes) are common, so
+for `RECONNECT_GRACE_MS` (5 seconds) the card keeps the last measurements
+and status, dims them, marks the card `aria-busy` and explains in its title
+that values may be out of date. If the connection is still down afterwards,
+the card evaluates an empty state map, so cached measurements and status are
+not presented as current. It refreshes the display bindings again on
+reconnect. The kettle's own Connected sensor is shown without delay: the
+integration decides when the kettle is disconnected.
 
 ## Water level
 

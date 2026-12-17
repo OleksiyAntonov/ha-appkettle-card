@@ -9,6 +9,7 @@ import {
   AppKettleCard,
   CARD_TYPE,
   type HomeAssistant,
+  RECONNECT_GRACE_MS,
   REFRESH_MS,
   register,
   RESOLVE_RETRY_MS,
@@ -70,6 +71,21 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 
 async function flush(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function mountedWithFakeTimers(
+  current: HomeAssistant,
+): Promise<{ element: AppKettleCard; root: ShadowRoot; hass: HomeAssistant }> {
+  const element = card();
+  element.setConfig({ entity: ENTITIES.state });
+  element.hass = current;
+  document.body.append(element);
+  await vi.advanceTimersByTimeAsync(0);
+  const root = element.shadowRoot;
+  if (root === null) {
+    throw new TypeError("no shadow root");
+  }
+  return { element, root, hass: current };
 }
 
 async function mounted(
@@ -612,22 +628,51 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(button(root, "[data-action=stop]").disabled).toBe(true);
   });
 
-  it("clears cached telemetry when the Home Assistant connection drops", async () => {
+  it("dims cached telemetry during a short Home Assistant reconnect", async () => {
+    vi.useFakeTimers();
     const connection = socket();
-    const { root, hass: current } = await mounted(hass(states({ state: "heating" }), "en", connection));
-    expect(root.querySelector(".center")?.textContent).toBe("Heating");
-    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+    const { root } = await mountedWithFakeTimers(hass(states({ state: "heating" }), "en", connection));
+    const haCard = query(root, "ha-card", HTMLElement);
 
     connection.connected = false;
     connection.emit("disconnected");
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+    expect(haCard.classList.contains("reconnecting")).toBe(true);
+    expect(haCard.getAttribute("aria-busy")).toBe("true");
+    expect(haCard.title).toContain("Reconnecting");
+    expect(button(root, "[data-action=stop]").disabled).toBe(true);
+    expect(query(root, "input[data-setting=target]", HTMLInputElement).disabled).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_GRACE_MS - 1);
+    connection.connected = true;
+    connection.emit("ready");
+    await vi.advanceTimersByTimeAsync(RECONNECT_GRACE_MS);
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(haCard.classList.contains("reconnecting")).toBe(false);
+    expect(haCard.hasAttribute("aria-busy")).toBe(false);
+    expect(button(root, "[data-action=stop]").disabled).toBe(false);
+  });
+
+  it("clears cached telemetry when the Home Assistant connection stays down", async () => {
+    vi.useFakeTimers();
+    const connection = socket();
+    const { root, hass: current } = await mountedWithFakeTimers(hass(states({ state: "heating" }), "en", connection));
+
+    connection.connected = false;
+    connection.emit("disconnected");
+    await vi.advanceTimersByTimeAsync(RECONNECT_GRACE_MS - 1);
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    await vi.advanceTimersByTimeAsync(1);
     expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
     expect(root.querySelector(".volume")?.textContent).toBe("No data");
     expect(root.querySelector(".current-temperature")?.textContent).toBe("No data");
+    expect(query(root, "ha-card", HTMLElement).classList.contains("reconnecting")).toBe(false);
     expect(button(root, "[data-action=stop]").disabled).toBe(true);
 
     connection.connected = true;
     connection.emit("ready");
-    await flush();
+    await vi.advanceTimersByTimeAsync(0);
     expect(root.querySelector(".center")?.textContent).toBe("Heating");
     expect(current.callWS).toHaveBeenCalledTimes(2);
   });
