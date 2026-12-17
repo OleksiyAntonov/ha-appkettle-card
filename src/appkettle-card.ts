@@ -340,6 +340,7 @@ export class AppKettleCard extends HTMLElement {
     let active = true;
     let unsubscribe: Unsubscribe | undefined;
     let subscriptionRequest: symbol | undefined;
+    let subscriptionFailed = false;
     const release = (stop: Unsubscribe): void => {
       void stop().catch((error: unknown) => { console.error("AppKettle registry unsubscribe failed", error); });
     };
@@ -353,6 +354,10 @@ export class AppKettleCard extends HTMLElement {
         if (active && subscriptionRequest === request) {
           subscriptionRequest = undefined;
           unsubscribe = stop;
+          if (subscriptionFailed) {
+            subscriptionFailed = false;
+            refresh();
+          }
         } else {
           release(stop);
         }
@@ -361,6 +366,7 @@ export class AppKettleCard extends HTMLElement {
           return;
         }
         subscriptionRequest = undefined;
+        subscriptionFailed = true;
         console.error("AppKettle registry subscription failed", error);
         if (connection.connected) {
           clearTimeout(this.#subscriptionRetryTimer);
@@ -742,7 +748,10 @@ export class AppKettleCard extends HTMLElement {
         }
         const output = view.outputs[key];
         if (output !== undefined) {
-          output.textContent = display(value, SETTINGS[key].unit);
+          const text = display(value, SETTINGS[key].unit);
+          if (output.textContent !== text) {
+            output.textContent = text;
+          }
         }
       }
     }
@@ -758,9 +767,12 @@ export class AppKettleCard extends HTMLElement {
       button.disabled = !online || !isCommand(key) || !m[key] || (key === "stop" ? this.#operations.stop : busy);
     }
     view.error.hidden = this.#actionError === undefined;
-    view.error.textContent = this.#actionError === undefined
+    const errorText = this.#actionError === undefined
       ? ""
       : `${t.failed}: ${formatError(this.#actionError.error, this.#language ?? "en")}`;
+    if (view.error.textContent !== errorText) {
+      view.error.textContent = errorText;
+    }
   }
 
   // FR-CARD-011: boil and keep-warm need confirmation; stop never does.

@@ -57,7 +57,9 @@ Changing the configured entity or removing the card invalidates the old
 request and cancels its retry. Only discovery is retried, never a command.
 The registry event subscription is retried after a failed subscription and
 immediately after reconnect; removing the card cancels pending subscription
-retries and releases an established subscription.
+retries and releases an established subscription. A successful recovery from
+a failed subscription triggers a fresh discovery to reconcile registry updates
+missed while the card was unsubscribed.
 
 The configured entity can be a diagnostic sensor or another AppKettle
 entity the card does not display. The required state sensor's exact suffix
@@ -83,6 +85,8 @@ keys with parameters. Backend-provided error details remain unchanged. A
 focused range input reconciles with Home Assistant settings unless the user
 has an active, uncommitted slider edit; ending or cancelling that edit
 reconciles the displayed value without moving focus.
+Alert and setting live-region text is written only when its displayed text
+changes, avoiding repeated screen-reader announcements during refreshes.
 
 On WebSocket disconnection, the card evaluates an empty state map so cached
 measurements and status are not presented as current. It refreshes the

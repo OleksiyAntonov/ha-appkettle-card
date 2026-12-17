@@ -1,5 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Oleksiy Antonov
 // SPDX-License-Identifier: Apache-2.0
+/**
+ * Verifies FR-CARD-010 registry recovery and FR-CARD-013 live-region updates.
+ */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -267,7 +270,7 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
-  it("retries a failed registry subscription and observes later registry changes", async () => {
+  it("refreshes bindings after a failed registry subscription recovers", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const connection = socket();
@@ -280,11 +283,22 @@ describe("entity resolution (FR-CARD-010)", () => {
         return Promise.resolve(vi.fn(() => Promise.resolve()));
       });
     const current = hass(states(), "en", connection);
+    const renamedStop = "button.test_kettle_new_stop";
+    const updatedRegistry = registry().map((entry) => entry.entity_id === ENTITIES.stop
+      ? { ...entry, entity_id: renamedStop }
+      : entry);
+    current.callWS = vi.fn<HomeAssistant["callWS"]>()
+      .mockResolvedValueOnce(registry())
+      .mockResolvedValue(updatedRegistry);
     const element = card();
     element.setConfig({ entity: ENTITIES.state });
     element.hass = current;
     document.body.append(element);
     await vi.advanceTimersByTimeAsync(0);
+    expect(current.callWS).toHaveBeenCalledOnce();
+
+    const { [ENTITIES.stop]: stopState, ...otherStates } = current.states;
+    current.states = { ...otherStates, [renamedStop]: stopState };
     failure.reject(new Error("Subscription unavailable"));
     await vi.advanceTimersByTimeAsync(0);
     expect(connection.subscribeEvents).toHaveBeenCalledOnce();
@@ -293,9 +307,22 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(connection.subscribeEvents).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
     expect(connection.subscribeEvents).toHaveBeenCalledTimes(2);
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+    const root = element.shadowRoot;
+    if (root === null) {
+      throw new TypeError("no shadow root");
+    }
+    button(root, "[data-action=stop]").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.callService).toHaveBeenCalledExactlyOnceWith(
+      "button",
+      "press",
+      { entity_id: renamedStop },
+    );
+
     notify();
     await vi.advanceTimersByTimeAsync(0);
-    expect(current.callWS).toHaveBeenCalledTimes(2);
+    expect(current.callWS).toHaveBeenCalledTimes(4);
     element.remove();
   });
 
@@ -641,6 +668,35 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
     stop.click();
     await flush();
     expect(error?.textContent).toBe("Action failed: text");
+  });
+
+  it("does not rewrite unchanged alert and setting live-region text on refresh", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const mounting = mounted();
+    await vi.advanceTimersByTimeAsync(0);
+    const { element, root, hass: current } = await mounting;
+    current.callService = vi.fn(() => Promise.reject(new Error("denied")));
+    button(root, "[data-action=stop]").click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const alert = root.querySelector("[role=alert]");
+    const output = root.querySelector("output");
+    if (alert === null || output === null) {
+      throw new TypeError("Live region missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(alert, { childList: true, characterData: true, subtree: true });
+    observer.observe(output, { childList: true, characterData: true, subtree: true });
+
+    current.states = { ...current.states };
+    element.hass = current;
+    expect(observer.takeRecords()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    observer.disconnect();
+    element.remove();
   });
 
   it("keeps Stop available while a settings call is pending without sending duplicate Stops", async () => {
