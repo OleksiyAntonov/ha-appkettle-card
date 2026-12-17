@@ -13,9 +13,8 @@ the entities of the
 [AppKettle integration](https://github.com/OleksiyAntonov/ha-appkettle) and
 never talks to the kettle itself. Requires Home Assistant 2026.3.0 or newer.
 
-> [!WARNING]
-> Work in progress: the current card is a placeholder that shows one
-> entity's state. The kettle controls will follow in a later release.
+The card shows the water level, status and temperature of the kettle and
+starts boil or keep warm only after confirmation.
 
 ## Documentation
 
@@ -31,7 +30,9 @@ never talks to the kettle itself. Requires Home Assistant 2026.3.0 or newer.
 - [Contributing](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/CONTRIBUTING.md)
 - [Security](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/SECURITY.md)
 - [Accessibility](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/ACCESSIBILITY.md)
-- [Apache License 2.0](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/LICENSE)
+- [Apache License 2.0](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/LICENSE);
+  kettle drawing by Oleksiy Antonov under
+  [CC-BY-4.0](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/LICENSES/CC-BY-4.0.txt)
 
 Independent project; not affiliated with or endorsed by iFavine. See
 [NOTICE](https://github.com/OleksiyAntonov/ha-appkettle-card/blob/main/NOTICE).

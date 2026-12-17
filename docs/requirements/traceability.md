@@ -23,18 +23,18 @@ system repository ([ownership](index.md#ownership)).
 
 | Document | Requirements | Verified | Implemented | Open | Other |
 | --- | --- | --- | --- | --- | --- |
-| [Functional](functional.md) | 4 | 0 | 3 | 0 | 1 |
+| [Functional](functional.md) | 13 | 0 | 13 | 0 | 0 |
 | [Non-functional](non-functional.md) | 4 | 0 | 4 | 0 | 0 |
-| **Total** | **8** | **0** | **7** | **0** | **1** |
+| **Total** | **17** | **0** | **17** | **0** | **0** |
 
 ## Stakeholder needs cited
 
 | Need | Refined by |
 | --- | --- |
-| STK-001 | FR-CARD-001, FR-CARD-002, FR-CARD-003, NFR-CARD-001 |
-| STK-002 | FR-CARD-004 |
+| STK-001 | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, NFR-CARD-001 |
+| STK-002 | FR-CARD-004, FR-CARD-009, FR-CARD-010, FR-CARD-011 |
 | STK-003 | NFR-CARD-002 |
-| STK-004 | FR-CARD-004 |
+| STK-004 | FR-CARD-004, FR-CARD-009, FR-CARD-011 |
 | STK-005 | NFR-CARD-002, NFR-CARD-003, NFR-CARD-004 |
 
 ## Requirements to design and verification
@@ -43,9 +43,18 @@ system repository ([ownership](index.md#ownership)).
 | --- | --- | --- | --- | --- | --- |
 | FR-CARD-001 | [Functional](functional.md) | STK-001 | Implemented | `register()` in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` registration |
 | FR-CARD-002 | [Functional](functional.md) | STK-001 | Implemented | `validateConfig()` in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` configuration |
-| FR-CARD-003 | [Functional](functional.md) | STK-001 | Implemented | `AppKettleCard` rendering in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` rendering |
-| FR-CARD-004 | [Functional](functional.md) | STK-002, STK-004 | Draft | Planned with the UI migration ([design](../design.md#planned-migration)) | Planned |
-| NFR-CARD-001 | [Non-functional](non-functional.md) | STK-001 | Implemented | `textContent` rendering in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` shows state as text |
+| FR-CARD-003 | [Functional](functional.md) | STK-001 | Implemented | `model()` in `src/model.ts`, `AppKettleCard` rendering | `tests/card/appkettle-card.test.ts` display, `tests/card/model.test.ts` model |
+| FR-CARD-004 | [Functional](functional.md) | STK-002, STK-004 | Implemented | `AppKettleCard` event handlers, `sendAction()` in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` settings and commands, sendAction |
+| FR-CARD-005 | [Functional](functional.md) | STK-001 | Implemented | `numberState()` in `src/model.ts` | `tests/card/model.test.ts` numberState |
+| FR-CARD-006 | [Functional](functional.md) | STK-001 | Implemented | `lastTemperature()`, `reportedTarget` in `src/model.ts` | `tests/card/model.test.ts` lastTemperature, `tests/card/appkettle-card.test.ts` display |
+| FR-CARD-007 | [Functional](functional.md) | STK-001 | Implemented | `waterLevel()` in `src/model.ts`, `WATER_SCALE` in `src/artwork.ts` | `tests/card/model.test.ts` waterLevel, visual check |
+| FR-CARD-008 | [Functional](functional.md) | STK-001 | Implemented | `formatHeatingTime()` in `src/model.ts` | `tests/card/model.test.ts` formatHeatingTime |
+| FR-CARD-009 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Command gates in `model()`, `sendAction()` | `tests/card/model.test.ts` model, `tests/card/appkettle-card.test.ts` sendAction |
+| FR-CARD-010 | [Functional](functional.md) | STK-001, STK-002 | Implemented | `resolveEntities()` in `src/entities.ts` | `tests/card/entities.test.ts`, `tests/card/appkettle-card.test.ts` entity resolution |
+| FR-CARD-011 | [Functional](functional.md) | STK-002, STK-004 | Implemented | Confirmation in `AppKettleCard` | `tests/card/appkettle-card.test.ts` settings and commands |
+| FR-CARD-012 | [Functional](functional.md) | STK-001 | Implemented | `fullscreen` attribute, `STYLE` in `src/styles.ts` | `tests/card/appkettle-card.test.ts` configuration, visual check |
+| FR-CARD-013 | [Functional](functional.md) | STK-001 | Implemented | `texts()` in `src/i18n.ts` | `tests/card/model.test.ts` texts |
+| NFR-CARD-001 | [Non-functional](non-functional.md) | STK-001 | Implemented | `element()` helper (`textContent`, no `innerHTML`) in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` display |
 | NFR-CARD-002 | [Non-functional](non-functional.md) | STK-003, STK-005 | Implemented | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`, inspection of `package.json` (dev dependencies only) |
 | NFR-CARD-003 | [Non-functional](non-functional.md) | STK-005 | Implemented | `scripts/versioning.py`, `release.yml` tag check | `tests/scripts/test_versioning.py` |
 | NFR-CARD-004 | [Non-functional](non-functional.md) | STK-005 | Implemented | `hacs.json`, `validate.yml` | CI `hacs` |

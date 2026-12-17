@@ -14,7 +14,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "esbuild src/appkettle-card.ts --bundle --format=esm --target=es2022 --minify --sourcemap=linked --legal-comments=inline --outfile=dist/appkettle-card.js",
+    "build": "esbuild src/appkettle-card.ts --bundle --loader:.svg=dataurl --format=esm --target=es2022 --minify --sourcemap=linked --legal-comments=inline --outfile=dist/appkettle-card.js",
     "lint": "eslint . && tsc --noEmit",
     "test": "vitest run --coverage"
   },

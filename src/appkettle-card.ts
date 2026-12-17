@@ -1,22 +1,39 @@
 // SPDX-FileCopyrightText: 2026 Oleksiy Antonov
 // SPDX-License-Identifier: Apache-2.0
-// Placeholder AppKettle card. The kettle UI will be migrated here later
-// (see TODO.md); this element only proves the build, test and release path.
+// AppKettle Lovelace card: kettle artwork with water level and thermometer,
+// boil settings and confirmed commands for one AppKettle device.
+
+import { KETTLE_IMAGE, VIEW_BOX, WATER_SCALE, WINDOW, WINDOW_PATH } from "./artwork";
+import { EntityResolutionError, type RegistryEntry, resolveEntities } from "./entities";
+import { type Language, language, type Texts, texts } from "./i18n";
+import {
+  type CommandKey,
+  type Entities,
+  model,
+  type Model,
+  SETTINGS,
+  type SettingKey,
+  type States,
+  waterLevel,
+} from "./model";
+import { STYLE } from "./styles";
 
 export const CARD_TYPE = "appkettle-card";
+export const REFRESH_MS = 30000;
+export const RESOLVE_RETRY_MS = 5000;
 
 export interface AppKettleCardConfig {
   type: string;
   entity: string;
-}
-
-interface HassEntity {
-  state: string;
-  attributes: { friendly_name?: string };
+  fullscreen: boolean;
 }
 
 export interface HomeAssistant {
-  states: Record<string, HassEntity | undefined>;
+  states: States;
+  language?: string;
+  locale?: { language?: string };
+  callService: (domain: string, service: string, data: Record<string, unknown>) => Promise<unknown>;
+  callWS: (message: { type: string }) => Promise<unknown>;
 }
 
 interface CustomCardEntry {
@@ -31,51 +48,573 @@ declare global {
   }
 }
 
+const PRESETS: Readonly<Record<SettingKey, readonly (readonly [number, string?, string?])[]>> = {
+  target: [
+    [70, "leaf", "greenTea"],
+    [80, "tea-outline", "whiteTea"],
+    [90, "coffee", "coffee"],
+    [100, "tea", "blackTea"],
+  ],
+  duration: [[0], [5], [15], [30]],
+};
+
+const COMMANDS: readonly (readonly [CommandKey, string])[] = [
+  ["boil", "fire"],
+  ["warm", "heat-wave"],
+  ["stop", "stop"],
+];
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isRegistryEntry(value: unknown): value is RegistryEntry {
+  return isRecord(value) && typeof value.entity_id === "string" && typeof value.platform === "string";
+}
+
+function isSetting(key: string | undefined): key is SettingKey {
+  return key === "target" || key === "duration";
+}
+
+function isCommand(key: string | undefined): key is CommandKey {
+  return key === "boil" || key === "warm" || key === "stop";
+}
+
 // FR-CARD-002: reject configurations Home Assistant cannot render.
 export function validateConfig(config: unknown): AppKettleCardConfig {
-  if (typeof config !== "object" || config === null) {
+  if (!isRecord(config)) {
     throw new Error("Invalid configuration");
   }
-  const { type, entity } = config as Partial<Record<keyof AppKettleCardConfig, unknown>>;
+  const { type, entity, fullscreen } = config;
   if (typeof entity !== "string" || !/^[a-z_]+\.[a-z0-9_]+$/.test(entity)) {
     throw new Error("Set 'entity' to an AppKettle entity ID");
   }
-  return { type: typeof type === "string" ? type : `custom:${CARD_TYPE}`, entity };
+  if (fullscreen !== undefined && typeof fullscreen !== "boolean") {
+    throw new Error("'fullscreen' must be true or false");
+  }
+  return {
+    type: typeof type === "string" ? type : `custom:${CARD_TYPE}`,
+    entity,
+    fullscreen: fullscreen === true,
+  };
+}
+
+// FR-CARD-004, FR-CARD-009: one service call per user action, checked against the current
+// model first; the integration enforces its own gates again.
+export async function sendAction(
+  hass: HomeAssistant,
+  entities: Entities,
+  key: SettingKey | CommandKey,
+  value?: number,
+): Promise<void> {
+  const current = model(hass.states, entities);
+  const entityId = entities[key];
+  if (isSetting(key)) {
+    const { min, max } = SETTINGS[key];
+    if (
+      entityId === undefined ||
+      value === undefined ||
+      !Number.isInteger(value) ||
+      value < min ||
+      value > max ||
+      current[key] === null
+    ) {
+      throw new Error("Invalid or unavailable setting");
+    }
+    if (key === "duration" && current.durationLocked) {
+      throw new Error("Duration is locked while keeping warm");
+    }
+    await hass.callService("number", "set_value", { entity_id: entityId, value });
+    return;
+  }
+  if (entityId === undefined || !current[key]) {
+    throw new Error("Command unavailable");
+  }
+  await hass.callService("button", "press", { entity_id: entityId });
+}
+
+interface ElementProperties {
+  className?: string;
+  text?: string;
+  attributes?: Record<string, string>;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  properties?: ElementProperties,
+  children?: readonly Node[],
+): HTMLElementTagNameMap[K];
+// Home Assistant elements such as ha-card and ha-icon are not in the DOM typings.
+function element(tag: string, properties?: ElementProperties, children?: readonly Node[]): HTMLElement;
+function element(tag: string, properties: ElementProperties = {}, children: readonly Node[] = []): HTMLElement {
+  const node = document.createElement(tag);
+  if (properties.className !== undefined) {
+    node.className = properties.className;
+  }
+  if (properties.text !== undefined) {
+    node.textContent = properties.text;
+  }
+  for (const [name, value] of Object.entries(properties.attributes ?? {})) {
+    node.setAttribute(name, value);
+  }
+  node.append(...children);
+  return node;
+}
+
+function icon(name: string): HTMLElement {
+  return element("ha-icon", { attributes: { icon: `mdi:${name}`, "aria-hidden": "true" } });
+}
+
+function svg(tag: string, attributes: Record<string, string>, children: readonly Node[] = []): SVGElement {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    node.setAttribute(name, value);
+  }
+  node.append(...children);
+  return node;
+}
+
+// Printed window scale of the real kettle, drawn over the water (FR-CARD-007).
+function scaleMarks(): SVGElement[] {
+  const centre = (WINDOW.left + WINDOW.right) / 2;
+  const marks: [number, string, string?][] = [
+    [WATER_SCALE.low.y, "0.5L"],
+    [WATER_SCALE.middle.y, "1.0L"],
+    [WATER_SCALE.high.y, "1.7L", "MAX"],
+  ];
+  return marks.flatMap(([y, label, above]) => {
+    const text = (dy: number, value: string): SVGElement => {
+      const node = svg("text", { x: String(centre), y: String(y + dy) });
+      node.textContent = value;
+      return node;
+    };
+    const line = svg("line", { x1: String(centre - 22), x2: String(centre + 22), y1: String(y), y2: String(y) });
+    return above === undefined ? [line, text(22, label)] : [text(-8, above), line, text(22, label)];
+  });
+}
+
+interface View {
+  volume: HTMLElement;
+  status: HTMLElement;
+  statusText: HTMLElement;
+  time: HTMLElement;
+  timeValue: HTMLElement;
+  temperature: HTMLElement;
+  water: SVGElement;
+  mercury: HTMLElement;
+  mark: HTMLElement;
+  markText: HTMLElement;
+  inputs: HTMLInputElement[];
+  outputs: Partial<Record<SettingKey, HTMLOutputElement>>;
+  presets: HTMLButtonElement[];
+  actions: HTMLButtonElement[];
+  error: HTMLElement;
 }
 
 export class AppKettleCard extends HTMLElement {
   #config?: AppKettleCardConfig;
   #hass?: HomeAssistant;
+  #entities: Entities | undefined;
+  #resolveError: string | undefined;
+  #resolving = false;
+  #retryAt = 0;
+  #language?: Language;
+  #view: View | undefined;
+  #busy = false;
+  #timer: ReturnType<typeof setInterval> | undefined;
+  readonly #root: ShadowRoot;
+
+  constructor() {
+    super();
+    this.#root = this.attachShadow({ mode: "open" });
+  }
 
   setConfig(config: unknown): void {
-    this.#config = validateConfig(config);
+    const next = validateConfig(config);
+    if (next.entity !== this.#config?.entity) {
+      this.#entities = undefined;
+      this.#resolveError = undefined;
+      this.#retryAt = 0;
+    }
+    this.#config = next;
+    this.toggleAttribute("fullscreen", next.fullscreen);
     this.#render();
   }
 
   set hass(hass: HomeAssistant) {
     this.#hass = hass;
-    this.#render();
+    const next = language(hass.locale?.language ?? hass.language);
+    if (next !== this.#language) {
+      this.#language = next;
+      this.#render();
+    }
+    void this.#resolve();
+    this.#update();
   }
 
   getCardSize(): number {
-    return 1;
+    return 10;
   }
 
-  // FR-CARD-003, NFR-CARD-001: show entity data as text, never as markup.
-  #render(): void {
-    if (this.#config === undefined) {
+  connectedCallback(): void {
+    // Ages the last-reading label and retries entity resolution without a state change.
+    this.#timer ??= setInterval(() => {
+      void this.#resolve();
+      this.#update();
+    }, REFRESH_MS);
+  }
+
+  disconnectedCallback(): void {
+    clearInterval(this.#timer);
+    this.#timer = undefined;
+  }
+
+  get #texts(): Texts {
+    return texts(this.#language ?? "en");
+  }
+
+  // FR-CARD-010: resolve once per configured entity; retry after a delay.
+  async #resolve(): Promise<void> {
+    const hass = this.#hass;
+    const config = this.#config;
+    if (
+      hass === undefined ||
+      config === undefined ||
+      this.#entities !== undefined ||
+      this.#resolving ||
+      Date.now() < this.#retryAt
+    ) {
       return;
     }
-    const entity = this.#hass?.states[this.#config.entity];
-    const card = document.createElement("ha-card");
-    const content = document.createElement("div");
-    content.className = "card-content";
-    content.textContent =
-      entity === undefined
-        ? `${this.#config.entity}: unavailable`
-        : `${entity.attributes.friendly_name ?? this.#config.entity}: ${entity.state}`;
-    card.append(content);
-    this.replaceChildren(card);
+    this.#resolving = true;
+    try {
+      const entries = await hass.callWS({ type: "config/entity_registry/list" });
+      if (!Array.isArray(entries)) {
+        throw new EntityResolutionError("Invalid entity registry response");
+      }
+      if (config.entity === this.#config?.entity) {
+        this.#entities = resolveEntities(entries.filter(isRegistryEntry), config.entity);
+        this.#resolveError = undefined;
+      }
+    } catch (error) {
+      console.error("AppKettle entity resolution failed", error);
+      this.#resolveError = error instanceof Error ? error.message : String(error);
+      this.#retryAt = Date.now() + RESOLVE_RETRY_MS;
+    } finally {
+      this.#resolving = false;
+    }
+    this.#render();
+    this.#update();
+  }
+
+  #render(): void {
+    if (this.#config === undefined || this.#language === undefined) {
+      return;
+    }
+    const t = this.#texts;
+    const style = element("style", { text: STYLE });
+    if (this.#entities === undefined) {
+      this.#view = undefined;
+      const notice = element("div", {
+        className: this.#resolveError === undefined ? "notice" : "notice error",
+        text: this.#resolveError ?? t.loading,
+        attributes: { role: this.#resolveError === undefined ? "status" : "alert" },
+      });
+      this.#root.replaceChildren(style, element("ha-card", {}, [notice]));
+      return;
+    }
+    const volume = element("span");
+    const statusText = element("span");
+    const status = element("div", { className: "metric center", attributes: { role: "status" } }, [statusText]);
+    const timeValue = element("span");
+    timeValue.hidden = true;
+    const time = element("div", { className: "metric remaining-time" }, [icon("timer-sand"), timeValue]);
+    const header = element("header", { className: "telemetry" }, [
+      element("div", { className: "metric volume", attributes: { title: t.volume, "aria-label": t.volume } }, [
+        icon("water"),
+        volume,
+      ]),
+      status,
+      time,
+    ]);
+
+    const water = svg("rect", {
+      x: String(WINDOW.left),
+      y: String(WINDOW.bottom),
+      width: String(WINDOW.right - WINDOW.left),
+      height: "0",
+      fill: "#239cd3",
+      opacity: ".7",
+    });
+    const overlay = svg(
+      "svg",
+      { viewBox: `0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}`, "aria-hidden": "true" },
+      [
+        svg("defs", {}, [svg("clipPath", { id: "window" }, [svg("path", { d: WINDOW_PATH })])]),
+        svg("g", { "clip-path": "url(#window)" }, [water]),
+        svg("g", { class: "scale" }, scaleMarks()),
+      ],
+    );
+    const imageError = element("p", { className: "error", text: t.image, attributes: { role: "alert" } });
+    imageError.hidden = true;
+    const image = element("img", { attributes: { src: KETTLE_IMAGE, alt: "AppKettle" } });
+    image.addEventListener("error", () => {
+      imageError.hidden = false;
+    });
+    const mercury = element("div", { className: "mercury" });
+    const markText = element("span");
+    const mark = element("div", { className: "target-mark", attributes: { title: t.reportedTarget } }, [markText]);
+    mark.hidden = true;
+    const temperature = element("span");
+    const scene = element("div", { className: "scene" }, [
+      element("div", { className: "kettle", attributes: { title: t.approximate } }, [image, overlay]),
+      element("div", { className: "thermometer" }, [
+        element("div", { className: "gauge" }, [
+          element("div", { className: "track" }, [mercury]),
+          mark,
+          element("div", { className: "metric current-temperature", attributes: { title: t.temperature } }, [
+            temperature,
+          ]),
+        ]),
+      ]),
+    ]);
+
+    const inputs: HTMLInputElement[] = [];
+    const outputs: Partial<Record<SettingKey, HTMLOutputElement>> = {};
+    const presets: HTMLButtonElement[] = [];
+    const setting = (key: SettingKey): HTMLElement => {
+      const { min, max, unit } = SETTINGS[key];
+      const input = element("input", {
+        attributes: {
+          type: "range",
+          min: String(min),
+          max: String(max),
+          step: "1",
+          "aria-label": t[key],
+          "data-setting": key,
+        },
+      });
+      const output = element("output");
+      input.addEventListener("input", () => {
+        output.textContent = `${input.value} ${unit}`;
+      });
+      input.addEventListener("change", () => {
+        void this.#act(key, Number(input.value));
+      });
+      input.addEventListener("blur", () => {
+        this.#update();
+      });
+      inputs.push(input);
+      outputs[key] = output;
+      const buttons = PRESETS[key].map(([value, iconName, beverage]) => {
+        const label =
+          beverage === undefined
+            ? `${String(value)} ${unit}`
+            : `${t.presets[beverage] ?? beverage} · ${String(value)} ${unit}`;
+        const button = element(
+          "button",
+          {
+            text: key === "target" && value === max ? "Max" : `${String(value)} ${unit}`,
+            attributes: {
+              type: "button",
+              title: label,
+              "aria-label": label,
+              "aria-pressed": "false",
+              "data-preset": key,
+              "data-value": String(value),
+            },
+          },
+        );
+        if (iconName !== undefined) {
+          button.prepend(icon(iconName));
+        }
+        button.addEventListener("click", () => {
+          void this.#act(key, value);
+        });
+        presets.push(button);
+        return button;
+      });
+      return element("div", { className: "settings" }, [
+        element("label", { className: `setting ${key}`, attributes: { title: t[key] } }, [
+          icon(key === "target" ? "thermometer-chevron-up" : "timer-outline"),
+          input,
+          output,
+        ]),
+        element("div", { className: `presets ${key}`, attributes: { role: "group", "aria-label": t[key] } }, buttons),
+      ]);
+    };
+
+    const actions = COMMANDS.map(([key, iconName]) => {
+      const button = element("button", {
+        attributes: { type: "button", title: t[key], "aria-label": t[key], "data-action": key },
+      }, [icon(iconName)]);
+      button.addEventListener("click", () => {
+        void this.#act(key);
+      });
+      return button;
+    });
+    const error = element("p", { className: "error", attributes: { role: "alert" } });
+    error.hidden = true;
+
+    this.#root.replaceChildren(
+      style,
+      element("ha-card", {}, [
+        header,
+        element("div", { className: "layout" }, [
+          element("div", { className: "scene-panel" }, [setting("target"), scene]),
+          element("div", { className: "controls" }, [
+            setting("duration"),
+            element("div", { className: "actions" }, actions),
+            error,
+            imageError,
+          ]),
+        ]),
+      ]),
+    );
+    this.#view = {
+      volume,
+      status,
+      statusText,
+      time,
+      timeValue,
+      temperature,
+      water,
+      mercury,
+      mark,
+      markText,
+      inputs,
+      outputs,
+      presets,
+      actions,
+      error,
+    };
+  }
+
+  // FR-CARD-003..009: refresh the displayed values in place.
+  #update(): void {
+    const view = this.#view;
+    if (this.#hass === undefined || this.#entities === undefined || view === undefined) {
+      return;
+    }
+    const m: Model = model(this.#hass.states, this.#entities);
+    const t = this.#texts;
+    const display = (value: number | null, unit: string): string =>
+      value === null ? t.unknown : `${String(value)} ${unit}`;
+    // Off the base nothing is measured: "—" instead of "no data".
+    view.volume.textContent = m.volume === null && m.offBase ? "—" : display(m.volume, "ml");
+    const previous = m.temperature === null ? m.previousTemperature : null;
+    view.temperature.textContent =
+      previous !== null
+        ? `${t.last} ${String(previous.value)} °C\n${previous.minutes === 0 ? t.justNow : t.ago(previous.minutes)}`
+        : m.temperature === null && m.offBase
+          ? "—"
+          : display(m.temperature, "°C");
+    view.temperature.classList.toggle("stale", previous !== null);
+    if (previous === null) {
+      view.temperature.removeAttribute("title");
+    } else {
+      view.temperature.title = t.lastTemperature;
+    }
+
+    const label = !m.connected ? t.offline : (m.state === undefined ? undefined : t.states[m.state]) ?? t.unknown;
+    if (view.statusText.textContent !== label) {
+      view.statusText.textContent = label;
+    }
+    view.status.classList.toggle("offline", !m.connected);
+    view.status.classList.toggle("heating", m.heating);
+    view.status.classList.toggle("warming", m.keepingWarm);
+
+    const active = m.heating || m.keepingWarm;
+    const timeText = m.keepingWarm ? display(m.remaining, "min") : m.heating ? (m.heatingTime ?? "—") : "";
+    view.timeValue.hidden = !active;
+    view.timeValue.textContent = timeText;
+    if (active) {
+      view.time.title = m.keepingWarm ? t.remaining : t.estimate;
+      view.time.setAttribute("aria-label", `${view.time.title}: ${timeText === "—" ? t.unknown : timeText}`);
+    } else {
+      view.time.removeAttribute("title");
+      view.time.removeAttribute("aria-label");
+    }
+
+    const level = waterLevel(m.volume) ?? WINDOW.bottom;
+    view.water.setAttribute("y", String(level));
+    view.water.setAttribute("height", String(WINDOW.bottom - level));
+    view.water.toggleAttribute("hidden", m.volume === null);
+    view.mercury.style.height = `${String(m.temperature ?? 0)}%`;
+    view.mercury.hidden = m.temperature === null;
+    view.mark.hidden = m.reportedTarget === null;
+    view.mark.style.bottom = `${String(m.reportedTarget ?? 0)}%`;
+    view.markText.textContent = m.reportedTarget === null ? "" : `${String(m.reportedTarget)} °C`;
+
+    const locked = (key: SettingKey): boolean =>
+      this.#busy || m[key] === null || (key === "duration" && m.durationLocked);
+    for (const input of view.inputs) {
+      const key = input.dataset.setting;
+      if (!isSetting(key)) {
+        continue;
+      }
+      const value = m[key];
+      input.disabled = locked(key);
+      if (this.#root.activeElement !== input || input.disabled) {
+        if (value !== null) {
+          input.value = String(value);
+        }
+        const output = view.outputs[key];
+        if (output !== undefined) {
+          output.textContent = display(value, SETTINGS[key].unit);
+        }
+      }
+    }
+    for (const button of view.presets) {
+      const key = button.dataset.preset;
+      if (isSetting(key)) {
+        button.disabled = locked(key);
+        button.setAttribute("aria-pressed", String(m[key] === Number(button.dataset.value)));
+      }
+    }
+    for (const button of view.actions) {
+      const key = button.dataset.action;
+      button.disabled = this.#busy || !isCommand(key) || !m[key];
+    }
+  }
+
+  // FR-CARD-011: boil and keep-warm need confirmation; stop never does.
+  async #act(key: SettingKey | CommandKey, value?: number): Promise<void> {
+    const hass = this.#hass;
+    const entities = this.#entities;
+    const view = this.#view;
+    if (this.#busy || hass === undefined || entities === undefined || view === undefined) {
+      return;
+    }
+    const t = this.#texts;
+    if (key === "boil" || key === "warm") {
+      const m = model(hass.states, entities);
+      if (!m[key]) {
+        view.error.textContent = `${t.failed}: ${t[key]} — ${t.unavailable}`;
+        view.error.hidden = false;
+        return;
+      }
+      const duration = `${String(m.duration)} min`;
+      const settings = key === "boil" ? `${String(m.target)} °C / ${duration}` : duration;
+      if (!globalThis.confirm(`${t[key]} (${settings})?\n${t.confirm}`)) {
+        return;
+      }
+    }
+    view.error.hidden = true;
+    this.#busy = true;
+    this.#update();
+    try {
+      await sendAction(hass, entities, key, value);
+    } catch (error) {
+      console.error("AppKettle card action failed", error);
+      view.error.textContent = `${t.failed}: ${error instanceof Error ? error.message : String(error)}`;
+      view.error.hidden = false;
+    } finally {
+      this.#busy = false;
+      this.#update();
+    }
   }
 }
 
