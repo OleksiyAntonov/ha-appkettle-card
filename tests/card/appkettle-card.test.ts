@@ -234,6 +234,65 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it("retries a failed registry subscription and observes later registry changes", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const failure = deferred<() => Promise<void>>();
+    let notify = (): void => undefined;
+    connection.subscribeEvents = vi.fn<HomeAssistant["connection"]["subscribeEvents"]>()
+      .mockReturnValueOnce(failure.promise)
+      .mockImplementation((listener) => {
+        notify = listener;
+        return Promise.resolve(vi.fn(() => Promise.resolve()));
+      });
+    const current = hass(states(), "en", connection);
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    failure.reject(new Error("Subscription unavailable"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS - 1);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connection.subscribeEvents).toHaveBeenCalledTimes(2);
+    notify();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+    element.remove();
+  });
+
+  it("retries a failed registry subscription immediately after reconnect", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const failure = deferred<() => Promise<void>>();
+    connection.subscribeEvents = vi.fn<HomeAssistant["connection"]["subscribeEvents"]>()
+      .mockReturnValueOnce(failure.promise)
+      .mockResolvedValue(vi.fn(() => Promise.resolve()));
+    const current = hass(states(), "en", connection);
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    connection.connected = false;
+    connection.emit("disconnected");
+    failure.reject(new Error("Connection lost"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+
+    connection.connected = true;
+    connection.emit("ready");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledTimes(2);
+    element.remove();
+  });
+
   it("refreshes again if a registry update arrives during discovery", async () => {
     const connection = socket();
     const lookup = deferred<unknown>();
@@ -395,6 +454,26 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
     expect(root.querySelector(".volume")?.textContent).toBe("No data");
     expect(button(root, "[data-action=stop]").disabled).toBe(true);
+  });
+
+  it("clears cached telemetry when the Home Assistant connection drops", async () => {
+    const connection = socket();
+    const { root, hass: current } = await mounted(hass(states({ state: "heating" }), "en", connection));
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+
+    connection.connected = false;
+    connection.emit("disconnected");
+    expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
+    expect(root.querySelector(".volume")?.textContent).toBe("No data");
+    expect(root.querySelector(".current-temperature")?.textContent).toBe("No data");
+    expect(button(root, "[data-action=stop]").disabled).toBe(true);
+
+    connection.connected = true;
+    connection.emit("ready");
+    await flush();
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(current.callWS).toHaveBeenCalledTimes(2);
   });
 
   it("reports a missing artwork", async () => {

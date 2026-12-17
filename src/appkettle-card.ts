@@ -245,6 +245,7 @@ export class AppKettleCard extends HTMLElement {
   #registryVersion = 0;
   #resolvedVersion = -1;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
+  #subscriptionRetryTimer: ReturnType<typeof setTimeout> | undefined;
   #unwatchRegistry: (() => void) | undefined;
   #language?: Language;
   #view: View | undefined;
@@ -327,6 +328,8 @@ export class AppKettleCard extends HTMLElement {
   }
 
   #stopWatchingRegistry(): void {
+    clearTimeout(this.#subscriptionRetryTimer);
+    this.#subscriptionRetryTimer = undefined;
     this.#unwatchRegistry?.();
     this.#unwatchRegistry = undefined;
   }
@@ -338,6 +341,38 @@ export class AppKettleCard extends HTMLElement {
     }
     let active = true;
     let unsubscribe: Unsubscribe | undefined;
+    let subscriptionRequest: symbol | undefined;
+    const release = (stop: Unsubscribe): void => {
+      void stop().catch((error: unknown) => { console.error("AppKettle registry unsubscribe failed", error); });
+    };
+    const subscribe = (): void => {
+      if (!active || !connection.connected || unsubscribe !== undefined || subscriptionRequest !== undefined) {
+        return;
+      }
+      const request = Symbol();
+      subscriptionRequest = request;
+      void connection.subscribeEvents(refresh, "entity_registry_updated").then((stop) => {
+        if (active && subscriptionRequest === request) {
+          subscriptionRequest = undefined;
+          unsubscribe = stop;
+        } else {
+          release(stop);
+        }
+      }).catch((error: unknown) => {
+        if (!active || subscriptionRequest !== request) {
+          return;
+        }
+        subscriptionRequest = undefined;
+        console.error("AppKettle registry subscription failed", error);
+        if (connection.connected) {
+          clearTimeout(this.#subscriptionRetryTimer);
+          this.#subscriptionRetryTimer = setTimeout(() => {
+            this.#subscriptionRetryTimer = undefined;
+            subscribe();
+          }, RESOLVE_RETRY_MS);
+        }
+      });
+    };
     const refresh = (): void => {
       if (active) {
         ++this.#registryVersion;
@@ -345,30 +380,31 @@ export class AppKettleCard extends HTMLElement {
         this.#update();
       }
     };
+    const ready = (): void => {
+      refresh();
+      clearTimeout(this.#subscriptionRetryTimer);
+      this.#subscriptionRetryTimer = undefined;
+      subscribe();
+    };
     const disconnected = (): void => {
       this.#cancelResolution();
+      clearTimeout(this.#subscriptionRetryTimer);
+      this.#subscriptionRetryTimer = undefined;
       this.#update();
     };
-    const release = (stop: Unsubscribe): void => {
-      void stop().catch((error: unknown) => { console.error("AppKettle registry unsubscribe failed", error); });
-    };
-    connection.addEventListener("ready", refresh);
+    connection.addEventListener("ready", ready);
     connection.addEventListener("disconnected", disconnected);
     this.#unwatchRegistry = () => {
       active = false;
-      connection.removeEventListener("ready", refresh);
+      connection.removeEventListener("ready", ready);
       connection.removeEventListener("disconnected", disconnected);
+      clearTimeout(this.#subscriptionRetryTimer);
+      this.#subscriptionRetryTimer = undefined;
       if (unsubscribe !== undefined) {
         release(unsubscribe);
       }
     };
-    void connection.subscribeEvents(refresh, "entity_registry_updated").then((stop) => {
-      if (active) {
-        unsubscribe = stop;
-      } else {
-        release(stop);
-      }
-    }).catch((error: unknown) => { console.error("AppKettle registry subscription failed", error); });
+    subscribe();
   }
 
   get #texts(): Texts {
@@ -622,7 +658,10 @@ export class AppKettleCard extends HTMLElement {
     if (this.#hass === undefined || this.#kettle === undefined || view === undefined) {
       return;
     }
-    const m: Model = model(this.#hass.states, this.#kettle.entities);
+    const m: Model = model(
+      this.#hass.connection.connected ? this.#hass.states : {},
+      this.#kettle.entities,
+    );
     const t = this.#texts;
     const display = (value: number | null, unit: string): string =>
       value === null ? t.unknown : `${String(value)} ${unit}`;

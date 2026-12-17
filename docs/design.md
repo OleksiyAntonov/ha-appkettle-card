@@ -55,6 +55,9 @@ A failed lookup shows the error and schedules another lookup after 5
 seconds, independently of state updates and the 30-second display refresh.
 Changing the configured entity or removing the card invalidates the old
 request and cancels its retry. Only discovery is retried, never a command.
+The registry event subscription is retried after a failed subscription and
+immediately after reconnect; removing the card cancels pending subscription
+retries and releases an established subscription.
 
 The configured entity can be a diagnostic sensor or another AppKettle
 entity the card does not display. The required state sensor's exact suffix
@@ -75,6 +78,10 @@ that has not yet been dispatched. An already dispatched service cannot be
 cancelled by the card. Temporary action locks leave range inputs focused;
 real unavailability still disables them. Action errors are kept with the
 current configuration across language or fullscreen changes.
+
+On WebSocket disconnection, the card evaluates an empty state map so cached
+measurements and status are not presented as current. It refreshes the
+display bindings again on reconnect.
 
 ## Water level
 
