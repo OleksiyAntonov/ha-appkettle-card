@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 from pathlib import Path
 import shutil
+import sys
 
 import pytest
 
@@ -147,3 +149,17 @@ def test_release_tag_rejects(tag: str, tags: list[str], problem: str) -> None:
 
 def test_release_tag_accepts_latest_numerically() -> None:
     assert versioning.check_release_tag("v1.10.0", ["v1.9.0", "v1.10.0", "docs"], "1.10.0") == []
+
+
+def test_release_tag_cli_accepts_the_first_release_without_a_version_bump(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / versioning.CHANGELOG).write_text("## [Unreleased]\n")
+    tag = f"v{versioning.read_version(repo)}"
+    monkeypatch.setattr(versioning.read_version, "__defaults__", (repo,))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert versioning.main(["release-tag", tag]) == 1
+    assert "does not exist" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"{tag}\n"))
+    assert versioning.main(["release-tag", tag]) == 0
+    assert f"{tag} is the latest release tag" in capsys.readouterr().out

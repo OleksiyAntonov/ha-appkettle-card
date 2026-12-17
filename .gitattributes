@@ -4,3 +4,4 @@
 *.png binary
 uv.lock linguist-generated=true
 package-lock.json linguist-generated=true
+dist/appkettle-card.js linguist-generated=true

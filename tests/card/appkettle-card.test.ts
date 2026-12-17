@@ -1,10 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Oleksiy Antonov
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it } from "vitest";
+/**
+ * Verifies FR-CARD-010 registry recovery and FR-CARD-013 live-region updates.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AppKettleCard, CARD_TYPE, register, validateConfig } from "../../src/appkettle-card";
-
-const ENTITY = "sensor.kettle_status";
+import {
+  AppKettleCard,
+  CARD_TYPE,
+  type HomeAssistant,
+  REFRESH_MS,
+  register,
+  RESOLVE_RETRY_MS,
+  sendAction,
+  validateConfig,
+} from "../../src/appkettle-card";
+import { formatError, language, LocalizedError } from "../../src/i18n";
+import type { States } from "../../src/model";
+import { ENTITIES, registry, states } from "./fixtures";
 
 function card(): AppKettleCard {
   const element = document.createElement(CARD_TYPE);
@@ -14,7 +27,87 @@ function card(): AppKettleCard {
   return element;
 }
 
-describe("registration", () => {
+function socket(): HomeAssistant["connection"] & {
+  emit: (event: string) => void; unsubscribe: ReturnType<typeof vi.fn<() => Promise<void>>>;
+} {
+  const events = new EventTarget();
+  const unsubscribe = vi.fn(() => Promise.resolve());
+  return {
+    connected: true,
+    addEventListener: (event, listener) => { events.addEventListener(event, listener); },
+    removeEventListener: (event, listener) => { events.removeEventListener(event, listener); },
+    subscribeEvents: vi.fn<HomeAssistant["connection"]["subscribeEvents"]>((listener, event) => {
+      events.addEventListener(event, listener);
+      return Promise.resolve(() => {
+        events.removeEventListener(event, listener);
+        return unsubscribe();
+      });
+    }),
+    emit: (event) => { events.dispatchEvent(new Event(event)); },
+    unsubscribe,
+  };
+}
+
+function hass(current: States = states(), language = "en", connection = socket()): HomeAssistant {
+  return {
+    states: current,
+    locale: { language },
+    connection,
+    callService: vi.fn(() => Promise.resolve()),
+    callWS: vi.fn(() => Promise.resolve(registry())),
+  };
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flush(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function mounted(
+  current: HomeAssistant = hass(),
+  config: Record<string, unknown> = { entity: ENTITIES.state },
+): Promise<{ element: AppKettleCard; root: ShadowRoot; hass: HomeAssistant }> {
+  const element = card();
+  element.setConfig(config);
+  element.hass = current;
+  document.body.append(element);
+  await flush();
+  const root = element.shadowRoot;
+  if (root === null) {
+    throw new TypeError("no shadow root");
+  }
+  return { element, root, hass: current };
+}
+
+function query<T extends Element>(root: ParentNode, selector: string, type: new () => T): T {
+  const node = root.querySelector(selector);
+  if (!(node instanceof type)) {
+    throw new TypeError(`${selector} missing`);
+  }
+  return node;
+}
+
+function button(root: ParentNode, selector: string): HTMLButtonElement {
+  return query(root, selector, HTMLButtonElement);
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("registration (FR-CARD-001)", () => {
   it("registers the element and card picker entry once", () => {
     register();
     expect(customElements.get(CARD_TYPE)).toBe(AppKettleCard);
@@ -22,45 +115,815 @@ describe("registration", () => {
   });
 });
 
-describe("configuration", () => {
-  it.each([null, "text", {}, { entity: "" }, { entity: "Not An Entity" }])(
+describe("localized errors (FR-CARD-013)", () => {
+  it("translates local errors and preserves backend error details", () => {
+    expect(formatError(new LocalizedError("invalidSetting", { setting: "target" }), language("de-DE")))
+      .toBe("Einstellung ungültig oder nicht verfügbar: Zieltemperatur");
+    expect(formatError(new LocalizedError("invalidSetting", { setting: "duration" }), language("de-DE")))
+      .toBe("Einstellung ungültig oder nicht verfügbar: Warmhaltedauer");
+    expect(formatError(new LocalizedError("commandUnavailable", { command: "boil" }), language("de-DE")))
+      .toBe("Befehl nicht verfügbar: Aufheizen");
+    expect(formatError(new LocalizedError("actionUnavailable", { action: "warm" }), language("de-DE")))
+      .toBe("Warmhalten starten — nicht verfügbar");
+    expect(formatError({ code: "denied", message: "Backend message" }, language("de-DE")))
+      .toBe("Backend message");
+    expect(formatError(new Error("Backend exception"), language("de-DE"))).toBe("Backend exception");
+    expect(formatError({ code: "denied" }, language("de-DE"))).toBe("denied");
+    expect(formatError({ code: "denied", message: " " }, language("de-DE"))).toBe("denied");
+    expect(formatError({ message: " " }, language("de-DE"))).toBe("[object Object]");
+    expect(formatError(null, language("de-DE"))).toBe("null");
+  });
+});
+
+describe("configuration (FR-CARD-002)", () => {
+  it.each([null, "text", {}, { entity: "" }, { entity: "Not An Entity" }, { entity: ENTITIES.state, fullscreen: "yes" }])(
     "rejects %j",
     (config) => {
       expect(() => validateConfig(config)).toThrow(Error);
     },
   );
 
-  it("defaults the type and keeps the entity", () => {
-    expect(validateConfig({ entity: ENTITY })).toEqual({
+  it("defaults the type and fullscreen", () => {
+    expect(validateConfig({ entity: ENTITIES.state })).toEqual({
       type: `custom:${CARD_TYPE}`,
-      entity: ENTITY,
+      entity: ENTITIES.state,
+      fullscreen: false,
     });
+  });
+
+  it("marks fullscreen cards (FR-CARD-012)", async () => {
+    const { element } = await mounted(hass(), { type: "custom:appkettle-card", entity: ENTITIES.state, fullscreen: true });
+    expect(element.hasAttribute("fullscreen")).toBe(true);
+    expect(element.getCardSize()).toBe(10);
   });
 });
 
-describe("rendering", () => {
+describe("entity resolution (FR-CARD-010)", () => {
   it("renders nothing before configuration", () => {
     const element = card();
-    element.hass = { states: {} };
-    expect(element.childElementCount).toBe(0);
+    element.hass = hass();
+    expect(element.shadowRoot?.childElementCount).toBe(0);
   });
 
-  it("shows a missing entity as unavailable", () => {
+  it("shows a loading notice until the registry answers", () => {
     const element = card();
-    element.setConfig({ type: `custom:${CARD_TYPE}`, entity: ENTITY });
-    expect(element.textContent).toBe(`${ENTITY}: unavailable`);
-    expect(element.getCardSize()).toBe(1);
+    element.setConfig({ entity: ENTITIES.state });
+    const current = hass();
+    current.callWS = vi.fn(() => new Promise<unknown>(() => undefined));
+    element.hass = current;
+    document.body.append(element);
+    expect(element.shadowRoot?.textContent).toContain("Finding the kettle entities");
+    element.hass = current;
+    expect(current.callWS).toHaveBeenCalledOnce();
   });
 
-  it("shows state as text, not markup", () => {
+  it("reports registry failures and retries every five seconds without a state update", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failed = deferred<unknown>();
+    const current = hass();
+    current.callWS = vi.fn<HomeAssistant["callWS"]>().mockResolvedValue(registry())
+      .mockReturnValueOnce(failed.promise)
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce([{ entity_id: "sensor.other", platform: "appkettle" }, 1]);
     const element = card();
-    element.setConfig({ entity: ENTITY });
-    element.hass = {
-      states: { [ENTITY]: { state: "<b>ready</b>", attributes: { friendly_name: "Kettle" } } },
-    };
-    expect(element.textContent).toBe("Kettle: <b>ready</b>");
-    expect(element.querySelector("b")).toBeNull();
-    element.hass = { states: { [ENTITY]: { state: "boiling", attributes: {} } } };
-    expect(element.textContent).toBe(`${ENTITY}: boiling`);
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    failed.reject({ code: "unknown_error", message: "Registry unavailable" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe("Registry unavailable");
+
+    element.hass = current;
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(current.callWS).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe("Invalid entity registry response");
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toContain("is not an AppKettle entity");
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(current.callWS).toHaveBeenCalledTimes(4);
+    expect(element.shadowRoot?.querySelector("[role=alert]:not([hidden])")).toBeNull();
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+    expect(current.callService).not.toHaveBeenCalled();
+  });
+
+  it("preserves an unchanged registry failure notice across retries", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const current = hass();
+    current.callWS = vi.fn().mockRejectedValue({
+      code: "unknown_error",
+      message: "Registry unavailable",
+    });
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const root = element.shadowRoot;
+    const notice = root?.querySelector("[role=alert]");
+    if (root === null || notice === null || notice === undefined) {
+      throw new TypeError("Registry failure notice missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { childList: true, subtree: true });
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+
+    expect(root.querySelector("[role=alert]")).toBe(notice);
+    expect(notice.textContent).toBe("Registry unavailable");
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    element.remove();
+  });
+
+  it("localizes locally generated registry failures but preserves backend messages", async () => {
+    const invalid = hass(states(), "de-DE");
+    invalid.callWS = vi.fn().mockResolvedValue([{ entity_id: ENTITIES.state, platform: "other" }]);
+    const first = await mounted(invalid);
+    expect(first.root.querySelector("[role=alert]")?.textContent)
+      .toBe(`${ENTITIES.state} ist keine AppKettle-Entität`);
+
+    const backend = hass(states(), "de-DE");
+    backend.callWS = vi.fn().mockRejectedValue({ code: "unknown_error", message: "Backend message" });
+    const second = await mounted(backend);
+    expect(second.root.querySelector("[role=alert]")?.textContent).toBe("Backend message");
+  });
+
+  it("refreshes renamed bindings and revalidates the action if the old ID is reused before notification", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const h = hass(states(), "en", connection);
+    const { element, root } = await mounted(h);
+    const renamed = "button.test_kettle_new_stop";
+    h.states = { ...h.states, [renamed]: { state: "unknown", attributes: {} } };
+    h.callWS = vi.fn().mockResolvedValue(registry().flatMap((entry) => entry.entity_id === ENTITIES.stop ? [
+      { ...entry, entity_id: renamed },
+      { ...entry, id: "another-id", device_id: "another-device", config_entry_id: "entry-2" },
+    ] : [entry]));
+    const stop = button(root, "[data-action=stop]");
+    stop.click();
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent).toContain("entity mapping changed");
+
+    connection.emit("entity_registry_updated");
+    await flush();
+    expect(button(root, "[data-action=stop]")).toBe(stop);
+    stop.click();
+    await flush();
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("button", "press", { entity_id: renamed });
+
+    connection.connected = false;
+    connection.emit("disconnected");
+    expect(stop.disabled).toBe(true);
+    connection.connected = true;
+    connection.emit("ready");
+    await flush();
+    expect(stop.disabled).toBe(false);
+    expect(h.callWS).toHaveBeenCalledTimes(4);
+    element.remove();
+    expect(connection.unsubscribe).toHaveBeenCalledOnce();
+    connection.emit("entity_registry_updated");
+    expect(h.callWS).toHaveBeenCalledTimes(4);
+  });
+
+  it("releases the registry subscription if the card is removed before it is established", async () => {
+    const connection = socket();
+    const subscription = deferred<() => Promise<void>>();
+    connection.subscribeEvents = vi.fn(() => subscription.promise);
+    const { element } = await mounted(hass(states(), "en", connection));
+    element.remove();
+    const unsubscribe = vi.fn(() => Promise.resolve());
+    subscription.resolve(unsubscribe);
+    await flush();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes bindings after a failed registry subscription recovers", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const failure = deferred<() => Promise<void>>();
+    let notify = (): void => undefined;
+    connection.subscribeEvents = vi.fn<HomeAssistant["connection"]["subscribeEvents"]>()
+      .mockReturnValueOnce(failure.promise)
+      .mockImplementation((listener) => {
+        notify = listener;
+        return Promise.resolve(vi.fn(() => Promise.resolve()));
+      });
+    const current = hass(states(), "en", connection);
+    const renamedStop = "button.test_kettle_new_stop";
+    const updatedRegistry = registry().map((entry) => entry.entity_id === ENTITIES.stop
+      ? { ...entry, entity_id: renamedStop }
+      : entry);
+    current.callWS = vi.fn<HomeAssistant["callWS"]>()
+      .mockResolvedValueOnce(registry())
+      .mockResolvedValue(updatedRegistry);
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.callWS).toHaveBeenCalledOnce();
+
+    const { [ENTITIES.stop]: stopState, ...otherStates } = current.states;
+    current.states = { ...otherStates, [renamedStop]: stopState };
+    failure.reject(new Error("Subscription unavailable"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS - 1);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connection.subscribeEvents).toHaveBeenCalledTimes(2);
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+    const root = element.shadowRoot;
+    if (root === null) {
+      throw new TypeError("no shadow root");
+    }
+    button(root, "[data-action=stop]").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.callService).toHaveBeenCalledExactlyOnceWith(
+      "button",
+      "press",
+      { entity_id: renamedStop },
+    );
+
+    notify();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.callWS).toHaveBeenCalledTimes(4);
+    element.remove();
+  });
+
+  it("retries a failed registry subscription immediately after reconnect", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = socket();
+    const failure = deferred<() => Promise<void>>();
+    connection.subscribeEvents = vi.fn<HomeAssistant["connection"]["subscribeEvents"]>()
+      .mockReturnValueOnce(failure.promise)
+      .mockResolvedValue(vi.fn(() => Promise.resolve()));
+    const current = hass(states(), "en", connection);
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    connection.connected = false;
+    connection.emit("disconnected");
+    failure.reject(new Error("Connection lost"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledOnce();
+
+    connection.connected = true;
+    connection.emit("ready");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.subscribeEvents).toHaveBeenCalledTimes(2);
+    element.remove();
+  });
+
+  it("refreshes again if a registry update arrives during discovery", async () => {
+    const connection = socket();
+    const lookup = deferred<unknown>();
+    const h = hass(states(), "en", connection);
+    h.callWS = vi.fn().mockReturnValueOnce(lookup.promise).mockResolvedValue(registry());
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = h;
+    document.body.append(element);
+    connection.emit("entity_registry_updated");
+    lookup.resolve([]);
+    await flush();
+    expect(h.callWS).toHaveBeenCalledTimes(2);
+    expect(element.shadowRoot?.querySelector(".center")?.textContent).toBe("Ready");
+  });
+
+  it("keeps telemetry and command gates current when only the options change", async () => {
+    const { element, root, hass: current } = await mounted(hass(states({ state: "heating" })));
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("01:05");
+    expect(button(root, "[data-action=boil]").disabled).toBe(true);
+    expect(current.callWS).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles focused sliders with Home Assistant updates when the user is not editing", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.focus();
+    current.states = states({ target: "95" });
+    element.hass = current;
+    expect(root.activeElement).toBe(target);
+    expect(target.value).toBe("95");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
+
+    const duration = query(root, "input[data-setting=duration]", HTMLInputElement);
+    duration.focus();
+    current.states = states({ target: "95", duration: "15" });
+    element.hass = current;
+    expect(root.activeElement).toBe(duration);
+    expect(duration.value).toBe("15");
+    expect(duration.closest(".setting")?.querySelector("output")?.textContent).toBe("15 min");
+  });
+
+  it("preserves a slider draft during editing and reconciles it when editing ends", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.focus();
+    target.value = "90";
+    target.dispatchEvent(new Event("input"));
+
+    current.states = states({ target: "95" });
+    element.hass = current;
+    expect(root.activeElement).toBe(target);
+    expect(target.value).toBe("90");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("90 °C");
+
+    target.dispatchEvent(new Event("blur"));
+    expect(target.value).toBe("95");
+    expect(target.closest(".setting")?.querySelector("output")?.textContent).toBe("95 °C");
+  });
+
+  it("preserves the view and active slider draft when fullscreen changes", async () => {
+    const { element, root, hass: current } = await mounted();
+    const target = query(root, "input[data-setting=target]", HTMLInputElement);
+    target.value = "90";
+    target.dispatchEvent(new Event("input"));
+    current.states = states({ target: "95" });
+
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+
+    const refreshed = query(root, "input[data-setting=target]", HTMLInputElement);
+    expect(refreshed).toBe(target);
+    expect(refreshed.value).toBe("90");
+    expect(refreshed.closest(".setting")?.querySelector("output")?.textContent).toBe("90 °C");
+    expect(element.hasAttribute("fullscreen")).toBe(true);
+  });
+
+  it.each(["success", "failure"])("ignores a stale %s after the entity changes", async (outcome) => {
+    let settleOld: () => void = () => undefined;
+    let resolveNew: (value: unknown) => void = () => undefined;
+    const current = hass();
+    current.callWS = vi.fn<HomeAssistant["callWS"]>()
+      .mockImplementationOnce(() => new Promise<unknown>((resolve, reject) => {
+        settleOld = () => {
+          if (outcome === "success") {
+            resolve(registry());
+          } else {
+            reject(new Error("Old registry error"));
+          }
+        };
+      }))
+      .mockImplementationOnce(() => new Promise<unknown>((resolve) => { resolveNew = resolve; }));
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    element.hass = current;
+    document.body.append(element);
+    element.setConfig({ entity: ENTITIES.volume });
+    settleOld();
+    await flush();
+    expect(element.shadowRoot?.querySelector("[role=alert]")).toBeNull();
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).toBeNull();
+    element.hass = current;
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+    resolveNew(registry());
+    await flush();
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+  });
+
+  it.each(["disconnect", "reconfigure"])("cancels the scheduled retry on %s", async (event) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const current = hass();
+    current.callWS = vi.fn<HomeAssistant["callWS"]>().mockResolvedValue(registry())
+      .mockRejectedValueOnce(new Error("Registry unavailable"));
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    document.body.append(element);
+    element.hass = current;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[role=alert]")).not.toBeNull();
+
+    if (event === "disconnect") {
+      element.remove();
+      await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+      expect(current.callWS).toHaveBeenCalledOnce();
+      document.body.append(element);
+    } else {
+      element.setConfig({ entity: ENTITIES.volume });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
+  it("shows measurements, status and settings as text", async () => {
+    const current = states();
+    current[ENTITIES.state] = { state: "<b>ready</b>", attributes: {} };
+    const { root, element, hass: h } = await mounted(hass(current));
+    expect(root.querySelector("b")).toBeNull();
+    expect(root.querySelector(".center")?.textContent).toBe("No data");
+    h.states = states();
+    element.hass = h;
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+    expect(root.querySelector(".current-temperature")?.textContent).toBe("65 °C");
+    expect(root.querySelector(".center")?.textContent).toBe("Ready");
+    expect(root.querySelector("output")?.textContent).toBe("80 °C");
+    expect(query(root, "img", HTMLImageElement).src).toMatch(/^data:image\/svg\+xml|kettle\.svg/);
+    const water = root.querySelector("svg rect[fill='#239cd3']");
+    expect(water?.getAttribute("y")).toBe("692");
+    expect([...root.querySelectorAll(".scale text")].map((node) => node.textContent)).toEqual([
+      "0.5L",
+      "1.0L",
+      "MAX",
+      "1.7L",
+    ]);
+    expect(button(root, "[data-preset=target][data-value='80']").getAttribute("aria-pressed")).toBe("true");
+    expect(button(root, "[data-preset=target][data-value='100']").textContent).toBe("Max");
+    expect(root.querySelector(".remaining-time span")?.hasAttribute("hidden")).toBe(true);
+  });
+
+  it.each([
+    ["en", "Black and herbal tea · 100 °C"],
+    ["de-DE", "Schwarztee und Kräutertee · 100 °C"],
+  ])("includes the visible Max label in the accessible name (%s)", async (locale, description) => {
+    const { root } = await mounted(hass(states(), locale));
+    const max = button(root, "[data-preset=target][data-value='100']");
+    expect(max.textContent).toBe("Max");
+    expect(max.getAttribute("aria-label")).toBe(`Max · ${description}`);
+    expect(max.title).toBe(`Max · ${description}`);
+  });
+
+  it("shows the heating estimate and reported target", async () => {
+    const { root } = await mounted(hass(states({ state: "heating" })));
+    expect(root.querySelector(".center")?.className).toContain("heating");
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("01:05");
+    expect(root.querySelector(".remaining-time")?.getAttribute("aria-label")).toContain("01:05");
+    expect(root.querySelector(".target-mark span")?.textContent).toBe("80 °C");
+  });
+
+  it("shows an unknown heating estimate as a dash", async () => {
+    const { root } = await mounted(hass(states({ state: "heating", heatingSeconds: 0 })));
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("—");
+    expect(root.querySelector(".remaining-time")?.getAttribute("aria-label")).toContain("No data");
+  });
+
+  it("shows the keep-warm countdown and locks duration", async () => {
+    const { root } = await mounted(hass(states({ state: "keep_warm" }), "de-DE"));
+    expect(root.querySelector(".center")?.textContent).toBe("Warmhalten");
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("4 min");
+    expect(query(root, "input[data-setting=duration]", HTMLInputElement).disabled).toBe(true);
+    expect(button(root, "[data-preset=duration][data-value='5']").disabled).toBe(true);
+  });
+
+  it("shows the last temperature off the base and ages it", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(Date.parse("2026-01-01T00:10:00Z"));
+    const current = hass(
+      states({
+        state: "off_base",
+        temperatureAttributes: { last_temperature_c: 90, last_reading: "2026-01-01T00:10:00Z" },
+      }),
+    );
+    const { element, root } = await mounted(current);
+    const temperature = root.querySelector(".current-temperature span");
+    expect(temperature?.textContent).toBe("last 90 °C\njust now");
+    expect(temperature?.getAttribute("title")).toContain("Last measured");
+    expect(root.querySelector(".volume")?.textContent).toBe("—");
+    vi.setSystemTime(Date.parse("2026-01-01T00:12:00Z"));
+    vi.advanceTimersByTime(REFRESH_MS);
+    expect(temperature?.textContent).toBe("last 90 °C\n2 min ago");
+    vi.setSystemTime(Date.parse("2026-01-01T00:30:00Z"));
+    vi.advanceTimersByTime(REFRESH_MS);
+    expect(temperature?.textContent).toBe("—");
+    element.remove();
+  });
+
+  it("shows disconnected kettles and unknown values", async () => {
+    const { root } = await mounted(hass(states({ connected: "off" })));
+    expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
+    expect(root.querySelector(".volume")?.textContent).toBe("No data");
+    expect(button(root, "[data-action=stop]").disabled).toBe(true);
+  });
+
+  it("clears cached telemetry when the Home Assistant connection drops", async () => {
+    const connection = socket();
+    const { root, hass: current } = await mounted(hass(states({ state: "heating" }), "en", connection));
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(root.querySelector(".volume")?.textContent).toBe("1000 ml");
+
+    connection.connected = false;
+    connection.emit("disconnected");
+    expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
+    expect(root.querySelector(".volume")?.textContent).toBe("No data");
+    expect(root.querySelector(".current-temperature")?.textContent).toBe("No data");
+    expect(button(root, "[data-action=stop]").disabled).toBe(true);
+
+    connection.connected = true;
+    connection.emit("ready");
+    await flush();
+    expect(root.querySelector(".center")?.textContent).toBe("Heating");
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a missing artwork", async () => {
+    const { root } = await mounted();
+    query(root, "img", HTMLImageElement).dispatchEvent(new Event("error"));
+    expect(root.querySelectorAll(".error")[1]?.hasAttribute("hidden")).toBe(false);
+  });
+});
+
+describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => {
+  it("never calls an action without a user action", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { element, hass: h } = await mounted();
+    for (const state of ["ready", "heating", "keep_warm", "off_base"]) {
+      h.states = states({ state });
+      element.hass = h;
+      vi.advanceTimersByTime(REFRESH_MS);
+    }
+    element.remove();
+    expect(h.callService).not.toHaveBeenCalled();
+  });
+
+  it("sets the target from the slider and presets", async () => {
+    const { root, hass: h } = await mounted();
+    const input = query(root, "input[data-setting=target]", HTMLInputElement);
+    input.value = "95";
+    input.dispatchEvent(new Event("input"));
+    expect(root.querySelector("output")?.textContent).toBe("95 °C");
+    input.dispatchEvent(new Event("change"));
+    await flush();
+    input.dispatchEvent(new Event("blur"));
+    button(root, "[data-preset=duration][data-value='15']").click();
+    await flush();
+    expect(h.callService).toHaveBeenNthCalledWith(1, "number", "set_value", { entity_id: ENTITIES.target, value: 95 });
+    expect(h.callService).toHaveBeenNthCalledWith(2, "number", "set_value", { entity_id: ENTITIES.duration, value: 15 });
+  });
+
+  it("confirms boil and keep warm but not stop", async () => {
+    const confirm = vi.fn<(message: string) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+    vi.stubGlobal("confirm", confirm);
+    const { root, hass: h } = await mounted();
+    button(root, "[data-action=boil]").click();
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenLastCalledWith("Start heating (80 °C / 5 min)?\nStart only with water in the kettle and under supervision.");
+    button(root, "[data-action=boil]").click();
+    await flush();
+    button(root, "[data-action=warm]").click();
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("Start keeping warm (5 min)?"));
+    await flush();
+    button(root, "[data-action=stop]").click();
+    await flush();
+    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(h.callService).toHaveBeenCalledWith("button", "press", { entity_id: ENTITIES.boil });
+    expect(h.callService).toHaveBeenCalledWith("button", "press", { entity_id: ENTITIES.warm });
+    expect(h.callService).toHaveBeenCalledWith("button", "press", { entity_id: ENTITIES.stop });
+  });
+
+  it("ignores clicks while busy and shows failures", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { root, hass: h } = await mounted();
+    let reject: (error: unknown) => void = () => undefined;
+    h.callService = vi.fn(() => new Promise((_resolve, fail) => { reject = fail; }));
+    const stop = button(root, "[data-action=stop]");
+    stop.click();
+    expect(stop.disabled).toBe(true);
+    stop.click();
+    await flush();
+    reject(new Error("denied"));
+    await flush();
+    expect(h.callService).toHaveBeenCalledOnce();
+    const error = root.querySelector(".error");
+    expect(error?.textContent).toBe("Action failed: denied");
+    h.callService = vi.fn(() => Promise.reject(new Error("again")));
+    stop.click();
+    await flush();
+    // Home Assistant may reject with a non-Error value.
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    h.callService = vi.fn(() => Promise.reject("text"));
+    stop.click();
+    await flush();
+    expect(error?.textContent).toBe("Action failed: text");
+  });
+
+  it("does not rewrite unchanged alert and setting live-region text on refresh", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const mounting = mounted();
+    await vi.advanceTimersByTimeAsync(0);
+    const { element, root, hass: current } = await mounting;
+    current.callService = vi.fn(() => Promise.reject(new Error("denied")));
+    button(root, "[data-action=stop]").click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const alert = root.querySelector("[role=alert]");
+    const output = root.querySelector("output");
+    if (alert === null || output === null) {
+      throw new TypeError("Live region missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(alert, { childList: true, characterData: true, subtree: true });
+    observer.observe(output, { childList: true, characterData: true, subtree: true });
+
+    current.states = { ...current.states };
+    element.hass = current;
+    expect(observer.takeRecords()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    observer.disconnect();
+    element.remove();
+  });
+
+  it("preserves an unchanged action alert on fullscreen-only configuration updates", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { element, root, hass: current } = await mounted();
+    current.callService = vi.fn(() => Promise.reject(new Error("denied")));
+    button(root, "[data-action=stop]").click();
+    await flush();
+
+    const alert = root.querySelector("[role=alert]");
+    if (alert === null) {
+      throw new TypeError("Action alert missing");
+    }
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(alert, { childList: true, characterData: true, subtree: true });
+
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+
+    expect(root.querySelector("[role=alert]")).toBe(alert);
+    expect(alert.textContent).toBe("Action failed: denied");
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    element.remove();
+  });
+
+  it("keeps Stop available while a settings call is pending without sending duplicate Stops", async () => {
+    const settings = deferred<unknown>();
+    const stopping = deferred<unknown>();
+    const { root, hass: h } = await mounted(hass(states({ state: "heating" })));
+    h.callService = vi.fn().mockReturnValueOnce(settings.promise).mockReturnValueOnce(stopping.promise);
+    button(root, "[data-preset=target][data-value='90']").click();
+    await flush();
+    const stop = button(root, "[data-action=stop]");
+    expect(stop.disabled).toBe(false);
+    stop.click();
+    expect(stop.disabled).toBe(true);
+    stop.click();
+    await flush();
+    expect(h.callService).toHaveBeenNthCalledWith(2, "button", "press", { entity_id: ENTITIES.stop });
+    expect(h.callService).toHaveBeenCalledTimes(2);
+    settings.resolve(undefined);
+    await flush();
+    expect(stop.disabled).toBe(true);
+    stopping.resolve(undefined);
+    await flush();
+    expect(stop.disabled).toBe(false);
+  });
+
+  it("does not send a confirmed Start after Stop if Start was still checking the registry", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const starting = deferred<unknown>();
+    const { root, hass: h } = await mounted();
+    h.callWS = vi.fn().mockReturnValueOnce(starting.promise).mockResolvedValue(registry());
+    button(root, "[data-action=boil]").click();
+    button(root, "[data-action=stop]").click();
+    await flush();
+    starting.resolve(registry());
+    await flush();
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("button", "press", { entity_id: ENTITIES.stop });
+  });
+
+  it.each([
+    ["en", "Check them and confirm again"],
+    ["de-DE", "Bitte prüfen und erneut bestätigen"],
+  ])("localizes the fresh-confirmation error (%s) if settings change during verification", async (locale, message) => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const lookup = deferred<unknown>();
+    const current = hass(states(), locale);
+    const { element, root, hass: h } = await mounted(current);
+    h.callWS = vi.fn(() => lookup.promise);
+    button(root, "[data-action=boil]").click();
+    h.states = states({ target: "95" });
+    element.hass = h;
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent).toContain(message);
+  });
+
+  it("localizes a sendAction validation error after the setting becomes unavailable", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const lookup = deferred<unknown>();
+    const current = hass(states(), "de-DE");
+    const { root, hass: h } = await mounted(current);
+    h.callWS = vi.fn(() => lookup.promise);
+    const input = query(root, "input[data-setting=target]", HTMLInputElement);
+    input.value = "90";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("change"));
+    h.states = states({ target: "unknown" });
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(root.querySelector(".error")?.textContent)
+      .toBe("Aktion fehlgeschlagen: Einstellung ungültig oder nicht verfügbar: Zieltemperatur");
+  });
+
+  it("does not dispatch an action whose registry lookup finished after reconfiguration", async () => {
+    const lookup = deferred<unknown>();
+    const { element, root, hass: h } = await mounted();
+    h.callWS = vi.fn().mockReturnValueOnce(lookup.promise).mockResolvedValue(registry());
+    button(root, "[data-action=stop]").click();
+    element.setConfig({ entity: ENTITIES.temperature });
+    lookup.resolve(registry());
+    await flush();
+    expect(h.callService).not.toHaveBeenCalled();
+    expect(button(root, "[data-action=stop]").disabled).toBe(false);
+  });
+
+  it.each(["fullscreen", "language", "entity"])("handles an action error after changing %s", async (change) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pending = deferred<unknown>();
+    const { element, root, hass: h } = await mounted();
+    h.callService = vi.fn(() => pending.promise);
+    button(root, "[data-action=stop]").click();
+    await flush();
+    if (change === "language") {
+      element.hass = { ...h, locale: { language: "de" } };
+    } else {
+      element.setConfig({ entity: change === "entity" ? ENTITIES.temperature : ENTITIES.state, fullscreen: true });
+    }
+    pending.reject({ code: "denied", message: "Not authorized" });
+    await flush();
+    expect(root.querySelector(".error:not([hidden])")?.textContent).toBe(
+      change === "entity" ? undefined : `${change === "language" ? "Aktion fehlgeschlagen" : "Action failed"}: Not authorized`,
+    );
+  });
+
+  it("keeps the range focused during a request without taking back focus if the user moves it", async () => {
+    const pending = deferred<unknown>();
+    const { root, hass: h } = await mounted();
+    h.callService = vi.fn(() => pending.promise);
+    const input = query(root, "input[data-setting=target]", HTMLInputElement);
+    input.focus();
+    input.value = "81";
+    input.dispatchEvent(new Event("change"));
+    expect(input.disabled).toBe(false);
+    expect(root.activeElement).toBe(input);
+    const arrow = new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true });
+    input.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(true);
+    const stop = button(root, "[data-action=stop]");
+    stop.focus();
+    pending.resolve(undefined);
+    await flush();
+    expect(root.activeElement).toBe(stop);
+    expect(input.hasAttribute("aria-disabled")).toBe(false);
+    expect(h.callService).toHaveBeenCalledExactlyOnceWith("number", "set_value", { entity_id: ENTITIES.target, value: 81 });
+  });
+
+  it("refuses a command that became unavailable", async () => {
+    const { element, root, hass: h } = await mounted();
+    const boil = button(root, "[data-action=boil]");
+    h.states = states({ volume: "0" });
+    boil.disabled = false;
+    boil.click();
+    await flush();
+    expect(root.querySelector(".error")?.textContent).toBe("Action failed: Start heating — Unavailable");
+    expect(h.callService).not.toHaveBeenCalled();
+    element.hass = h;
+    expect(boil.disabled).toBe(true);
+  });
+});
+
+describe("sendAction (FR-CARD-004, FR-CARD-009)", () => {
+  it.each([
+    ["target", 39],
+    ["target", 80.5],
+    ["target", undefined],
+    ["duration", 31],
+  ] as const)("rejects %s = %s", async (key, value) => {
+    await expect(sendAction(hass(), ENTITIES, key, value)).rejects.toMatchObject({ key: "invalidSetting" });
+  });
+
+  it("rejects settings and commands that are unavailable", async () => {
+    await expect(sendAction(hass(states({ target: "unknown" })), ENTITIES, "target", 80))
+      .rejects.toMatchObject({ key: "invalidSetting" });
+    await expect(sendAction(hass(states({ state: "keep_warm" })), ENTITIES, "duration", 5))
+      .rejects.toMatchObject({ key: "durationLocked" });
+    await expect(sendAction(hass(states({ state: "heating" })), ENTITIES, "boil"))
+      .rejects.toMatchObject({ key: "commandUnavailable" });
+    await expect(sendAction(hass(), {}, "stop")).rejects.toMatchObject({ key: "commandUnavailable" });
+    await expect(sendAction(hass(), {}, "target", 80)).rejects.toMatchObject({ key: "invalidSetting" });
   });
 });
