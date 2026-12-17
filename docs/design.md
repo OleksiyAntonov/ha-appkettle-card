@@ -36,16 +36,25 @@ library; the card adds no second path to the kettle.
 | --- | --- | --- |
 | `register()` in `src/appkettle-card.ts` | Defines `appkettle-card` once and adds one `window.customCards` entry. | FR-CARD-001 |
 | `validateConfig()` | Checks the configuration (`entity`, optional boolean `fullscreen`); errors are shown by Home Assistant. | FR-CARD-002 |
-| `resolveEntities()` in `src/entities.ts` | Reads the entity registry once (`config/entity_registry/list`) and maps the configured entity's device and configuration entry to the AppKettle roles by exact unique ID `<imei>_<key>` (longest key first); connection and status are required. | FR-CARD-010 |
+| `resolveEntities()` in `src/entities.ts` | Maps entity registry entries from the configured entity's device and configuration entry to the AppKettle roles by exact unique ID `<imei>_<key>` (longest key first); connection and status are required. | FR-CARD-010 |
 | `model()` in `src/model.ts` | Pure view model from the states: plausible numbers (`numberState()`), last temperature, heating time, water level and the command gates. | FR-CARD-003, FR-CARD-005 to FR-CARD-009 |
 | `AppKettleCard` | Builds the shadow DOM once with `createElement`, updates it in place on each `hass` change and every 30 seconds, asks for confirmation and sends one action per user action through `sendAction()`, which checks the gates again. | FR-CARD-003, FR-CARD-004, FR-CARD-009, FR-CARD-011, NFR-CARD-001 |
 | `src/artwork.ts`, `assets/kettle.svg` | Embedded vector kettle drawing, its window outline and the volume-to-height scale of the marks. | FR-CARD-007, NFR-CARD-002 |
 | `src/styles.ts` | Static styles; `:host([fullscreen])` fills the view. | FR-CARD-012 |
 | `src/i18n.ts` | English and German texts. | FR-CARD-013 |
-| esbuild bundle | Produces the single ES module `dist/appkettle-card.js` (ES2022, minified, source map); the SVG drawing is inlined as a data URL. | NFR-CARD-002 |
+| esbuild bundle | Produces the single ES module `dist/appkettle-card.js` (ES2022, minified); the SVG drawing is inlined as a data URL. A separate local source map is not referenced by the bundle. | NFR-CARD-002 |
 | `hacs.json`, `validate.yml` | HACS dashboard-plugin metadata and validation. | NFR-CARD-004 |
 | `scripts/versioning.py` | Version in `package.json` and `package-lock.json`, changelog release, tag checks. | NFR-CARD-003 |
 | `scripts/traceability.py` | Generates the [traceability matrix](requirements/traceability.md). | — |
+
+## Entity lookup
+
+The mounted card requests `config/entity_registry/list` once and caches
+the resolved entities. A failed lookup shows the error and schedules
+another lookup after 5 seconds, independently of Home Assistant state
+updates and the 30-second display refresh. Changing the configured entity
+or removing the card invalidates the old request and cancels its retry.
+Only entity discovery is retried, never a device command.
 
 ## Water level
 

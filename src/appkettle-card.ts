@@ -218,8 +218,8 @@ export class AppKettleCard extends HTMLElement {
   #hass?: HomeAssistant;
   #entities: Entities | undefined;
   #resolveError: string | undefined;
-  #resolving = false;
-  #retryAt = 0;
+  #registryRequest: symbol | undefined;
+  #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #language?: Language;
   #view: View | undefined;
   #busy = false;
@@ -234,13 +234,14 @@ export class AppKettleCard extends HTMLElement {
   setConfig(config: unknown): void {
     const next = validateConfig(config);
     if (next.entity !== this.#config?.entity) {
+      this.#cancelResolution();
       this.#entities = undefined;
       this.#resolveError = undefined;
-      this.#retryAt = 0;
     }
     this.#config = next;
     this.toggleAttribute("fullscreen", next.fullscreen);
     this.#render();
+    void this.#resolve();
   }
 
   set hass(hass: HomeAssistant) {
@@ -259,51 +260,69 @@ export class AppKettleCard extends HTMLElement {
   }
 
   connectedCallback(): void {
-    // Ages the last-reading label and retries entity resolution without a state change.
     this.#timer ??= setInterval(() => {
-      void this.#resolve();
       this.#update();
     }, REFRESH_MS);
+    void this.#resolve();
   }
 
   disconnectedCallback(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
+    this.#cancelResolution();
+  }
+
+  #cancelResolution(): void {
+    this.#registryRequest = undefined;
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = undefined;
   }
 
   get #texts(): Texts {
     return texts(this.#language ?? "en");
   }
 
-  // FR-CARD-010: resolve once per configured entity; retry after a delay.
+  // FR-CARD-010: only the current request can update the card or schedule a retry.
   async #resolve(): Promise<void> {
     const hass = this.#hass;
     const config = this.#config;
     if (
+      !this.isConnected ||
       hass === undefined ||
       config === undefined ||
       this.#entities !== undefined ||
-      this.#resolving ||
-      Date.now() < this.#retryAt
+      this.#registryRequest !== undefined ||
+      this.#retryTimer !== undefined
     ) {
       return;
     }
-    this.#resolving = true;
+    const request = Symbol();
+    this.#registryRequest = request;
+    let result: { entities: Entities } | { error: unknown };
     try {
       const entries = await hass.callWS({ type: "config/entity_registry/list" });
       if (!Array.isArray(entries)) {
         throw new EntityResolutionError("Invalid entity registry response");
       }
-      if (config.entity === this.#config?.entity) {
-        this.#entities = resolveEntities(entries.filter(isRegistryEntry), config.entity);
-        this.#resolveError = undefined;
-      }
+      result = { entities: resolveEntities(entries.filter(isRegistryEntry), config.entity) };
     } catch (error) {
-      console.error("AppKettle entity resolution failed", error);
-      this.#resolveError = error instanceof Error ? error.message : String(error);
-      this.#retryAt = Date.now() + RESOLVE_RETRY_MS;
-    } finally {
-      this.#resolving = false;
+      result = { error };
+    }
+
+    if (this.#registryRequest !== request) {
+      return;
+    }
+    this.#registryRequest = undefined;
+    if ("error" in result) {
+      console.error("AppKettle entity resolution failed", result.error);
+      this.#resolveError = result.error instanceof Error ? result.error.message : String(result.error);
+      this.#retryTimer = setTimeout(() => {
+        this.#retryTimer = undefined;
+        void this.#resolve();
+      }, RESOLVE_RETRY_MS);
+    } else {
+      this.#entities = result.entities;
+      this.#resolveError = undefined;
     }
     this.#render();
     this.#update();

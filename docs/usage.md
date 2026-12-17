@@ -34,3 +34,7 @@ shown as an error in place of the card.
 
 Set them with [card-mod](https://github.com/thomasloven/lovelace-card-mod)
 or a theme.
+
+The command buttons use the theme's primary text and secondary background
+colours. Their accents use `--accent-color` for boil, `--warning-color` for
+keep warm and `--error-color` for stop.

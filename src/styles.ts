@@ -76,9 +76,12 @@ export const STYLE = `
   button { display:flex; align-items:center; justify-content:center;
     min-width:44px; min-height:50px; border:0; border-radius:18px; cursor:pointer;
     color:var(--primary-text-color,#e8eef5); background:var(--secondary-background-color,#253344); }
-  button[data-action=boil] { color:#fff; background:#a83e0d; }
-  button[data-action=warm] { color:#fff; background:#735300; }
-  button[data-action=stop] { color:#fff; background:#a02b38; }
+  button[data-action] {
+    background:color-mix(in srgb,var(--secondary-background-color,#253344) 85%,var(--action-accent));
+    box-shadow:inset 0 0 0 2px var(--action-accent); }
+  button[data-action=boil] { --action-accent:var(--accent-color,#a83e0d); }
+  button[data-action=warm] { --action-accent:var(--warning-color,#735300); }
+  button[data-action=stop] { --action-accent:var(--error-color,#a02b38); }
   button:disabled,input:disabled { opacity:.4; cursor:not-allowed; }
   button:focus-visible,input:focus-visible { outline:3px solid var(--primary-color,#58b9f1); outline-offset:3px; }
   .error { margin:8px 0; color:var(--error-color,#ff8a80); white-space:pre-wrap; }

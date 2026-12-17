@@ -16,6 +16,8 @@ never talks to the kettle itself. Requires Home Assistant 2026.3.0 or newer.
 The card shows the water level, status and temperature of the kettle and
 starts boil or keep warm only after confirmation.
 
+![AppKettle vector artwork used in the card](assets/kettle.svg)
+
 ## Documentation
 
 - [Installation](https://oleksiyantonov.github.io/ha-appkettle-card/installation.html)

@@ -86,4 +86,5 @@ docs-serve: ## Serve the documentation with live reload on http://127.0.0.1:8000
 check: lint markdownlint typecheck reuse test traceability-check version-check build docs ## Run every local quality gate
 
 clean: ## Remove build and cache artifacts
-	rm -rf dist build coverage .mypy_cache .ruff_cache .pytest_cache .coverage coverage.xml htmlcov docs/_build
+	rm -f dist/appkettle-card.js.map
+	rm -rf build coverage .mypy_cache .ruff_cache .pytest_cache .coverage coverage.xml htmlcov docs/_build

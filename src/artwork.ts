@@ -5,6 +5,7 @@
 
 import kettleImage from "../assets/kettle.svg";
 
+/*! Kettle artwork by Oleksiy Antonov, CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ */
 export const KETTLE_IMAGE: string = kettleImage;
 
 export const VIEW_BOX = { width: 960, height: 1160 } as const;

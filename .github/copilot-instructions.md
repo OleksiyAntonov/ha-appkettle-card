@@ -79,6 +79,9 @@ pass before you finish:
 9. **Lint rules.** When adding or changing a lint/CI rule, update this file
    in the same change with the resulting permanent requirement.
    Requirement and generated matrix tables omit Owner.
+   The CI build requires the tracked HACS fallback `dist/appkettle-card.js`
+   to match `npm run build` byte for byte. Regenerate it with card changes;
+   never edit it manually or track its source map.
 10. **Changelog.** Until the first release is published, keep *Unreleased*
     in `CHANGELOG.md` empty and add no entries. Afterwards, add
     user-visible changes under *Unreleased*.

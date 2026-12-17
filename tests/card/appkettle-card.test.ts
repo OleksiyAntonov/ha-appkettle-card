@@ -43,6 +43,7 @@ async function mounted(
   const element = card();
   element.setConfig(config);
   element.hass = current;
+  document.body.append(element);
   await flush();
   const root = element.shadowRoot;
   if (root === null) {
@@ -64,6 +65,7 @@ function button(root: ParentNode, selector: string): HTMLButtonElement {
 }
 
 afterEach(() => {
+  document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -113,36 +115,39 @@ describe("entity resolution (FR-CARD-010)", () => {
     const current = hass();
     current.callWS = vi.fn(() => new Promise<unknown>(() => undefined));
     element.hass = current;
+    document.body.append(element);
     expect(element.shadowRoot?.textContent).toContain("Finding the kettle entities");
     element.hass = current;
     expect(current.callWS).toHaveBeenCalledOnce();
   });
 
-  it("reports resolution errors and retries later", async () => {
+  it("reports registry failures and retries every five seconds without a state update", async () => {
+    vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const current = hass();
-    current.callWS = vi.fn(() => Promise.resolve([{ entity_id: "sensor.other", platform: "appkettle" }, 1]));
-    const { element, root } = await mounted(current, { entity: "sensor.unknown" });
-    expect(root.querySelector("[role=alert]")?.textContent).toBe("sensor.unknown is not an AppKettle entity");
-    element.hass = current;
-    expect(current.callWS).toHaveBeenCalledOnce();
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + RESOLVE_RETRY_MS + 1);
-    current.callWS = vi.fn(() => Promise.resolve({}));
-    element.hass = current;
-    await flush();
-    expect(root.textContent).toContain("Invalid entity registry response");
-    current.callWS = vi.fn(() => Promise.reject(new Error("boom")));
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * RESOLVE_RETRY_MS);
-    element.hass = current;
-    await flush();
-    expect(root.textContent).toContain("boom");
-    current.callWS = vi.fn(() => Promise.reject(new Error("again")));
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * RESOLVE_RETRY_MS);
+    current.callWS = vi.fn<HomeAssistant["callWS"]>().mockResolvedValue(registry())
+      .mockRejectedValueOnce(new Error("Registry unavailable"))
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce([{ entity_id: "sensor.other", platform: "appkettle" }, 1]);
+    const element = card();
     element.setConfig({ entity: ENTITIES.state });
-    current.callWS = vi.fn(() => Promise.resolve(registry()));
     element.hass = current;
-    await flush();
-    expect(root.querySelector("[data-action=boil]")).not.toBeNull();
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe("Registry unavailable");
+
+    element.hass = current;
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(current.callWS).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe("Invalid entity registry response");
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(element.shadowRoot?.querySelector("[role=alert]")?.textContent).toContain("is not an AppKettle entity");
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(current.callWS).toHaveBeenCalledTimes(4);
+    expect(element.shadowRoot?.querySelector("[role=alert]:not([hidden])")).toBeNull();
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+    expect(current.callService).not.toHaveBeenCalled();
   });
 
   it("keeps entities when only the options change", async () => {
@@ -153,18 +158,62 @@ describe("entity resolution (FR-CARD-010)", () => {
     expect(current.callWS).toHaveBeenCalledOnce();
   });
 
-  it("discards a stale answer after the entity changes", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    let answer: (value: unknown) => void = () => undefined;
+  it.each(["success", "failure"])("ignores a stale %s after the entity changes", async (outcome) => {
+    let settleOld: () => void = () => undefined;
+    let resolveNew: (value: unknown) => void = () => undefined;
     const current = hass();
-    current.callWS = vi.fn(() => new Promise<unknown>((resolve) => { answer = resolve; }));
+    current.callWS = vi.fn<HomeAssistant["callWS"]>()
+      .mockImplementationOnce(() => new Promise<unknown>((resolve, reject) => {
+        settleOld = () => {
+          if (outcome === "success") {
+            resolve(registry());
+          } else {
+            reject(new Error("Old registry error"));
+          }
+        };
+      }))
+      .mockImplementationOnce(() => new Promise<unknown>((resolve) => { resolveNew = resolve; }));
     const element = card();
     element.setConfig({ entity: ENTITIES.state });
     element.hass = current;
+    document.body.append(element);
     element.setConfig({ entity: ENTITIES.volume });
-    answer(registry());
+    settleOld();
     await flush();
+    expect(element.shadowRoot?.querySelector("[role=alert]")).toBeNull();
     expect(element.shadowRoot?.querySelector("[data-action=boil]")).toBeNull();
+    element.hass = current;
+    expect(current.callWS).toHaveBeenCalledTimes(2);
+    resolveNew(registry());
+    await flush();
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+  });
+
+  it.each(["disconnect", "reconfigure"])("cancels the scheduled retry on %s", async (event) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const current = hass();
+    current.callWS = vi.fn<HomeAssistant["callWS"]>().mockResolvedValue(registry())
+      .mockRejectedValueOnce(new Error("Registry unavailable"));
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state });
+    document.body.append(element);
+    element.hass = current;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[role=alert]")).not.toBeNull();
+
+    if (event === "disconnect") {
+      element.remove();
+      await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+      expect(current.callWS).toHaveBeenCalledOnce();
+      document.body.append(element);
+    } else {
+      element.setConfig({ entity: ENTITIES.volume });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.shadowRoot?.querySelector("[data-action=boil]")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(RESOLVE_RETRY_MS);
+    expect(current.callWS).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -227,7 +276,6 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
       }),
     );
     const { element, root } = await mounted(current);
-    document.body.append(element);
     const temperature = root.querySelector(".current-temperature span");
     expect(temperature?.textContent).toBe("last 90 °C\njust now");
     expect(temperature?.getAttribute("title")).toContain("Last measured");
@@ -259,7 +307,6 @@ describe("settings and commands (FR-CARD-004, FR-CARD-009, FR-CARD-011)", () => 
   it("never calls an action without a user action", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { element, hass: h } = await mounted();
-    document.body.append(element);
     for (const state of ["ready", "heating", "keep_warm", "off_base"]) {
       h.states = states({ state });
       element.hass = h;
