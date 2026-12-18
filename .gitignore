@@ -12,7 +12,8 @@ htmlcov/
 docs/_build/
 node_modules/
 coverage/
-dist/
+dist/*
+!dist/appkettle-card.js
 build/
 .DS_Store
 

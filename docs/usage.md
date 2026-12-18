@@ -14,7 +14,70 @@ entity: sensor.kettle_status
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `entity` | Yes | Entity of the AppKettle integration whose state the card shows. |
+| `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor or a diagnostic sensor. The card finds the kettle's other entities through the entity registry. |
+| `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. Default: `false`. |
 
-If the entity is missing, the card shows it as unavailable. An invalid
-configuration is shown as an error in place of the card.
+The card shows the water volume, status, temperature, boil target and
+keep-warm duration. Boil and keep warm ask for confirmation; stop does not.
+Controls are disabled while the kettle cannot perform them. An invalid
+configuration, or an entity that does not belong to an AppKettle kettle, is
+shown as an error in place of the card.
+
+## Styling
+
+The card always uses one column. The target temperature sits above the kettle
+and thermometer, followed by the keep-warm settings and action buttons.
+On wide dashboards the content stays centered and is at most 480 px wide.
+
+| CSS variable | Default | Description |
+| --- | --- | --- |
+| `--appkettle-card-height` | `640px` | Height of the card when not fullscreen. |
+| `--appkettle-inset-top` | `8px` | Top inset in fullscreen mode. |
+| `--appkettle-inset-bottom` | `64px` | Bottom inset in fullscreen mode, for example for a navigation bar. |
+| `--appkettle-inset-start` | `48px` | Start inset in fullscreen mode, for example for a menu button. |
+
+Set them in a theme or with card-mod (see below).
+
+The command buttons use the theme's primary text and secondary background
+colours. Their accents use `--accent-color` for boil, `--warning-color` for
+keep warm and `--error-color` for stop.
+
+### card-mod
+
+The card supports [card-mod](https://github.com/thomasloven/lovelace-card-mod)
+without extra setup: add a `card_mod` option to the card
+configuration. The styles apply inside the card's shadow root, so they can
+target `ha-card` and the classes below. The card keeps its own styles in the
+`appkettle` cascade layer, so a plain card-mod rule overrides them in every
+mode, including `fullscreen`, without `!important`.
+
+```yaml
+type: custom:appkettle-card
+entity: sensor.kettle_status
+card_mod:
+  style: |
+    ha-card {
+      --appkettle-card-height: 560px;
+      --accent-color: #ff7043;
+      border-radius: 24px;
+    }
+    .center {
+      font-weight: 600;
+    }
+```
+
+Prefer the CSS variables above. These selectors are stable within a major
+version:
+
+| Selector | Element |
+| --- | --- |
+| `ha-card` | Card container; has the class `reconnecting` while the connection to Home Assistant is being restored. |
+| `.volume` | Water volume. |
+| `.center` | Kettle status; has the class `offline` while the kettle is disconnected and `heating` while it heats. |
+| `.current-temperature` | Current temperature; its value `span` has the class `stale` while it shows the last value off the base. |
+| `.scene` | Kettle and thermometer artwork. |
+| `.controls`, `.actions` | Keep-warm settings and the command buttons. |
+
+Other classes and the internal markup can change in any release. card-mod
+changes only the appearance; it cannot enable a control that the card
+disables.
