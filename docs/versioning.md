@@ -94,8 +94,10 @@ Start *Actions → Release → Run workflow* with **Use workflow from** set to
 - the tag is the highest `vX.Y.Z` tag of the repository.
 
 It then refuses stale traceability output or any requirement not marked
-`Verified`, runs `make check`, attaches `appkettle-card.js` to a GitHub
-release and deploys the documentation (title `vX.Y.Z`) to
+`Verified` and runs `make check`. Publishing waits for maintainer approval
+in the `release` environment (*Review deployments → Approve and deploy*).
+After approval it attaches `appkettle-card.js` to a GitHub release and
+deploys the documentation (title `vX.Y.Z`) to
 [GitHub Pages](https://oleksiyantonov.github.io/ha-appkettle-card/). HACS
 offers the new release to users from the GitHub release.
 
@@ -109,6 +111,9 @@ If the GitHub release succeeded but Pages failed, fix the configuration and
 2. **GitHub Pages.** *Settings → Pages → Source* is **GitHub Actions**. In
    *Settings → Environments → github-pages*, allow only the **Tag** rule
    `v*`.
+3. **Release approval.** *Settings → Environments → release* has the
+   maintainer as **Required reviewer**, allows only the **Tag** rule `v*` and
+   has **Allow administrators to bypass configured protection rules** off.
 
 For the protected-branch, persistent `dev` branch and pull-request workflow,
 see the [development workflow](development.md).
