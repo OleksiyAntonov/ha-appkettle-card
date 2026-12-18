@@ -16,6 +16,15 @@ never talks to the kettle itself. Requires Home Assistant 2026.3.0 or newer.
 The card shows the water level, status and temperature of the kettle and
 starts boil or keep warm only after confirmation.
 
+## Screenshots
+
+Fictitious values shown in a local preview; the screenshots are not connected
+to a kettle. Select a thumbnail to open the full-size image.
+
+| Ready | Heating | Off base |
+| --- | --- | --- |
+| [![Ready state](docs/_static/appkettle-ready-thumb.png)](docs/_static/appkettle-ready.png) | [![Heating state](docs/_static/appkettle-heating-thumb.png)](docs/_static/appkettle-heating.png) | [![Off-base state](docs/_static/appkettle-off_base-thumb.png)](docs/_static/appkettle-off_base.png) |
+
 ![AppKettle vector artwork used in the card](assets/kettle.svg)
 
 ## Documentation
