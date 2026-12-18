@@ -5,7 +5,21 @@ SPDX-License-Identifier: Apache-2.0
 
 # TODO
 
-Deferred maintainer tasks that are not release criteria.
+Maintainer tasks; release blockers are identified explicitly.
+
+## Release blockers
+
+- [ ] **TODO-005: Resolve the canonical AppKettle card resource before release.**
+  The live development resource `/local/appkettle-card-dev.js?v=9` passed the
+  390×844 and 979×1290 layout checks on 2026-12-18. It is not the tracked
+  production resource: ws.555 registers
+  `/local/dashboards/mobile/appkettle/appkettle-card.js?v=2`, whose tracked
+  bundle still contains the old wide two-column rule and differs from the
+  current card build. The installation manual separately documents
+  `/local/appkettle-card.js`. Reconcile these production paths and instructions;
+  after owner approval, copy the rebuilt bundle and source map to ws.555 and
+  increment the registered cache version. Keep this open until the production
+  resource and documentation agree.
 
 ## Open
 

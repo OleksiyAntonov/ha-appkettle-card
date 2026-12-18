@@ -62,6 +62,7 @@ export interface Model {
   keepingWarm: boolean;
   durationLocked: boolean;
   remaining: number | null;
+  remainingTime: string | null;
   reportedTarget: number | null;
   boil: boolean;
   warm: boolean;
@@ -100,17 +101,26 @@ export function numberState(
   return Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
 
-// FR-CARD-008: the integration's estimate as mm:ss; the card never calculates it.
-export function formatHeatingTime(entity: HassEntity | undefined): string | null {
+// FR-CARD-008: the integration's seconds as mm:ss; the card never calculates them.
+function formatSeconds(entity: HassEntity | undefined, attribute: string, min: number): string | null {
   if (entity === undefined || entity.state === "unknown" || entity.state === "unavailable") {
     return null;
   }
-  const seconds = entity.attributes.estimated_seconds;
-  if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds <= 0) {
+  const seconds = entity.attributes[attribute];
+  if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < min) {
     return null;
   }
   const pad = (value: number): string => String(value).padStart(2, "0");
   return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+}
+
+export function formatHeatingTime(entity: HassEntity | undefined): string | null {
+  // A zero heating estimate means no estimate.
+  return formatSeconds(entity, "estimated_seconds", 1);
+}
+
+export function formatKeepWarmTime(entity: HassEntity | undefined): string | null {
+  return formatSeconds(entity, "remaining_seconds", 0);
 }
 
 // FR-CARD-006: the integration's labelled last reading, never a live value.
@@ -152,6 +162,9 @@ export function model(states: States, entities: Entities, now: number = Date.now
     return connected && button !== undefined && button.state !== "unavailable";
   };
   const hasWater = volume !== null && volume > 0;
+  // An unknown level (position not yet reported after a reconnect) does not
+  // block boil; the kettle refuses heating without water itself (FR-CARD-009).
+  const notEmpty = volume === null || volume > 0;
   return {
     connected,
     state,
@@ -167,11 +180,12 @@ export function model(states: States, entities: Entities, now: number = Date.now
     // The duration setting does not change a running keep-warm countdown.
     durationLocked: keepingWarm,
     remaining: keepingWarm ? numberState(entity("remaining"), 0, SETTINGS.duration.max, "min") : null,
+    remainingTime: keepingWarm ? formatKeepWarmTime(entity("remaining")) : null,
     // Target mark from the kettle's own report, never the setting (FR-CARD-006).
     reportedTarget: active ? numberState(entity("reportedTarget"), 0, 100, "°C") : null,
     // FR-CARD-009: command gates; the integration enforces them again.
     boil:
-      available("boil") && seated && state !== "heating" && hasWater && target !== null && duration !== null,
+      available("boil") && seated && state !== "heating" && notEmpty && target !== null && duration !== null,
     warm:
       available("warm") &&
       seated &&

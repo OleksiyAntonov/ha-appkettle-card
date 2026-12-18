@@ -18,6 +18,7 @@ import {
 } from "../../src/appkettle-card";
 import { formatError, language, LocalizedError } from "../../src/i18n";
 import type { States } from "../../src/model";
+import { STYLE } from "../../src/styles";
 import { ENTITIES, registry, states } from "./fixtures";
 
 function card(): AppKettleCard {
@@ -167,10 +168,33 @@ describe("configuration (FR-CARD-002)", () => {
     });
   });
 
+  it("accepts card-mod options and keeps the card-mod element across re-renders (FR-CARD-014)", async () => {
+    const config = { entity: ENTITIES.state, card_mod: { style: "ha-card { --appkettle-card-height: 560px; }" } };
+    const { element, root, hass: current } = await mounted(hass(), config);
+    const mod = document.createElement("card-mod");
+    root.append(mod);
+
+    element.hass = { ...current, locale: { language: "de" } };
+    element.setConfig({ ...config, entity: ENTITIES.target });
+    await flush();
+    expect(root.querySelector("card-mod")).toBe(mod);
+    expect(root.querySelectorAll("ha-card")).toHaveLength(1);
+    expect(root.querySelectorAll("style")).toHaveLength(1);
+  });
+
   it("marks fullscreen cards (FR-CARD-012)", async () => {
     const { element } = await mounted(hass(), { type: "custom:appkettle-card", entity: ENTITIES.state, fullscreen: true });
     expect(element.hasAttribute("fullscreen")).toBe(true);
     expect(element.getCardSize()).toBe(10);
+  });
+
+  it("keeps a centered single-column layout at every width (FR-CARD-012)", () => {
+    const styles = STYLE.replace(/\s+/g, " ");
+    expect(styles).toContain(
+      ".layout { display:grid; width:100%; max-width:480px; justify-self:center; grid-template-columns:minmax(0,1fr);",
+    );
+    expect(styles).not.toContain("@container appkettle");
+    expect(styles.split("}").length).toBe(styles.split("{").length);
   });
 });
 
@@ -563,6 +587,7 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(button(root, "[data-preset=target][data-value='80']").getAttribute("aria-pressed")).toBe("true");
     expect(button(root, "[data-preset=target][data-value='100']").textContent).toBe("Max");
     expect(root.querySelector(".remaining-time span")?.hasAttribute("hidden")).toBe(true);
+    expect(root.querySelector(".remaining-time ha-icon")?.getAttribute("icon")).toBe("mdi:clock-outline");
   });
 
   it.each([
@@ -596,6 +621,12 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(root.querySelector(".remaining-time span")?.textContent).toBe("4 min");
     expect(query(root, "input[data-setting=duration]", HTMLInputElement).disabled).toBe(true);
     expect(button(root, "[data-preset=duration][data-value='5']").disabled).toBe(true);
+  });
+
+  it("shows the keep-warm seconds as mm:ss", async () => {
+    const { root } = await mounted(hass(states({ state: "keep_warm", remainingSeconds: 179 })));
+    expect(root.querySelector(".remaining-time span")?.textContent).toBe("02:59");
+    expect(root.querySelector(".remaining-time ha-icon")?.getAttribute("icon")).toBe("mdi:timer-sand");
   });
 
   it("shows the last temperature off the base and ages it", async () => {
@@ -675,6 +706,20 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(root.querySelector(".center")?.textContent).toBe("Heating");
     expect(current.callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks cached telemetry immediately when reattached while Home Assistant is offline", async () => {
+    vi.useFakeTimers();
+    const connection = socket();
+    const { element, root } = await mountedWithFakeTimers(hass(states({ state: "heating" }), "en", connection));
+
+    element.remove();
+    connection.connected = false;
+    document.body.append(element);
+    expect(query(root, "ha-card", HTMLElement).classList.contains("reconnecting")).toBe(true);
+    expect(button(root, "[data-action=stop]").disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(RECONNECT_GRACE_MS);
+    expect(root.querySelector(".center")?.textContent).toBe("Disconnected");
   });
 
   it("reports a missing artwork", async () => {

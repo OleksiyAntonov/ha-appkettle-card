@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { WATER_SCALE, WINDOW } from "../../src/artwork";
 import {
   formatHeatingTime,
+  formatKeepWarmTime,
   LAST_TEMPERATURE_MAX_AGE_MS,
   lastTemperature,
   model,
@@ -57,6 +58,19 @@ describe("formatHeatingTime (FR-CARD-008)", () => {
   });
 });
 
+describe("formatKeepWarmTime (FR-CARD-008)", () => {
+  it.each([
+    [{ state: "3", attributes: {} }, null],
+    [{ state: "3", attributes: { remaining_seconds: null } }, null],
+    [{ state: "3", attributes: { remaining_seconds: -1 } }, null],
+    [{ state: "unavailable", attributes: { remaining_seconds: 179 } }, null],
+    [{ state: "0", attributes: { remaining_seconds: 0 } }, "00:00"],
+    [{ state: "3", attributes: { remaining_seconds: 179 } }, "02:59"],
+  ])("formats %j as %j", (entity, expected) => {
+    expect(formatKeepWarmTime(entity)).toBe(expected);
+  });
+});
+
 describe("lastTemperature (FR-CARD-006)", () => {
   const now = Date.parse("2026-01-01T00:10:00Z");
   const entity = (value: unknown, reading: unknown) => ({
@@ -101,6 +115,7 @@ describe("model (FR-CARD-009)", () => {
 
   it.each([
     [{ volume: "0" }, false, false],
+    [{ state: "standby", volume: "unknown", temperature: "unknown" }, true, false],
     [{ state: "standby" }, true, false],
     [{ temperature: "59" }, true, false],
     [{ duration: "0" }, true, false],

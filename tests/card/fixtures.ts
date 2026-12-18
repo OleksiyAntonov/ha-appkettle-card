@@ -47,6 +47,7 @@ export interface KettleState {
   duration?: string;
   reportedTarget?: string;
   remaining?: string;
+  remainingSeconds?: number;
   heatingSeconds?: number;
   temperatureAttributes?: Record<string, unknown>;
 }
@@ -63,7 +64,10 @@ export function states(kettle: KettleState = {}): States {
     [ENTITIES.target]: entity(kettle.target ?? "80", { unit_of_measurement: "°C" }),
     [ENTITIES.duration]: entity(kettle.duration ?? "5", { unit_of_measurement: "min" }),
     [ENTITIES.reportedTarget]: entity(kettle.reportedTarget ?? "80", { unit_of_measurement: "°C" }),
-    [ENTITIES.remaining]: entity(kettle.remaining ?? "4", { unit_of_measurement: "min" }),
+    [ENTITIES.remaining]: entity(kettle.remaining ?? "4", {
+      unit_of_measurement: "min",
+      ...(kettle.remainingSeconds === undefined ? {} : { remaining_seconds: kettle.remainingSeconds }),
+    }),
     [ENTITIES.heatingTime]: entity("2026-01-01T00:01:05+00:00", {
       estimated_seconds: kettle.heatingSeconds ?? 65,
     }),

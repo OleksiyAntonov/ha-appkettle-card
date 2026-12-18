@@ -48,7 +48,8 @@ and resolved review threads, and does not require Code Owner approval, so
 solo development is supported. Code scanning results (CodeQL for Actions,
 JavaScript/TypeScript and Python) and Code Quality are also enforced; the
 configured thresholds are high-or-higher security alerts and errors,
-respectively. Copilot code review is enabled on push.
+respectively. Copilot code review is not automatic; request it manually on a
+PR when needed.
 
 Merge the PR with **Create a merge commit**, keeping the `dev` tip as an
 ancestor of `main`. After the PR is merged, update the persistent branch:

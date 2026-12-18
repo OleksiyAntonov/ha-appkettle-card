@@ -221,6 +221,7 @@ interface View {
   status: HTMLElement;
   statusText: HTMLElement;
   time: HTMLElement;
+  timeIcon: HTMLElement;
   timeValue: HTMLElement;
   temperature: HTMLElement;
   water: SVGElement;
@@ -310,6 +311,7 @@ export class AppKettleCard extends HTMLElement {
       this.#update();
     }, REFRESH_MS);
     this.#watchRegistry();
+    this.#update();
     void this.#resolve();
   }
 
@@ -500,6 +502,16 @@ export class AppKettleCard extends HTMLElement {
     this.#update();
   }
 
+  // card-mod inserts a <card-mod> element into the shadow root; keep it in place across renders.
+  #replaceContent(...nodes: Node[]): void {
+    for (const child of [...this.#root.childNodes]) {
+      if (!(child instanceof Element && child.localName === "card-mod")) {
+        child.remove();
+      }
+    }
+    this.#root.prepend(...nodes);
+  }
+
   #render(): void {
     if (this.#config === undefined || this.#language === undefined) {
       return;
@@ -521,10 +533,7 @@ export class AppKettleCard extends HTMLElement {
         text,
         attributes: { role },
       });
-      this.#root.replaceChildren(
-        element("style", { text: STYLE }),
-        element("ha-card", {}, [notice]),
-      );
+      this.#replaceContent(element("style", { text: STYLE }), element("ha-card", {}, [notice]));
       return;
     }
     const style = element("style", { text: STYLE });
@@ -533,7 +542,8 @@ export class AppKettleCard extends HTMLElement {
     const status = element("div", { className: "metric center", attributes: { role: "status" } }, [statusText]);
     const timeValue = element("span");
     timeValue.hidden = true;
-    const time = element("div", { className: "metric remaining-time" }, [icon("timer-sand"), timeValue]);
+    const timeIcon = icon("clock-outline");
+    const time = element("div", { className: "metric remaining-time" }, [timeIcon, timeValue]);
     const header = element("header", { className: "telemetry" }, [
       element("div", { className: "metric volume", attributes: { title: t.volume, "aria-label": t.volume } }, [
         icon("water"),
@@ -688,13 +698,14 @@ export class AppKettleCard extends HTMLElement {
         ]),
       ]),
     ]);
-    this.#root.replaceChildren(style, card);
+    this.#replaceContent(style, card);
     this.#view = {
       card,
       volume,
       status,
       statusText,
       time,
+      timeIcon,
       timeValue,
       temperature,
       water,
@@ -755,9 +766,13 @@ export class AppKettleCard extends HTMLElement {
     view.status.classList.toggle("warming", m.keepingWarm);
 
     const active = m.heating || m.keepingWarm;
-    const timeText = m.keepingWarm ? display(m.remaining, "min") : m.heating ? (m.heatingTime ?? "—") : "";
+    const timeText = m.keepingWarm ? (m.remainingTime ?? display(m.remaining, "min")) : m.heating ? (m.heatingTime ?? "—") : "";
     view.timeValue.hidden = !active;
     view.timeValue.textContent = timeText;
+    const timeIcon = active ? "mdi:timer-sand" : "mdi:clock-outline";
+    if (view.timeIcon.getAttribute("icon") !== timeIcon) {
+      view.timeIcon.setAttribute("icon", timeIcon);
+    }
     if (active) {
       view.time.title = m.keepingWarm ? t.remaining : t.estimate;
       view.time.setAttribute("aria-label", `${view.time.title}: ${timeText === "—" ? t.unknown : timeText}`);
