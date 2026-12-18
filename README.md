@@ -23,9 +23,10 @@ to a kettle. Select a thumbnail to open the full-size image.
 
 | Ready | Heating | Off base |
 | --- | --- | --- |
-| [![Ready state](docs/_static/appkettle-ready-thumb.png)](docs/_static/appkettle-ready.png) | [![Heating state](docs/_static/appkettle-heating-thumb.png)](docs/_static/appkettle-heating.png) | [![Off-base state](docs/_static/appkettle-off_base-thumb.png)](docs/_static/appkettle-off_base.png) |
+| [<img src="docs/_static/appkettle-ready-thumb.png" width="188" alt="Ready state">](docs/_static/appkettle-ready.png) | [<img src="docs/_static/appkettle-heating-thumb.png" width="188" alt="Heating state">](docs/_static/appkettle-heating.png) | [<img src="docs/_static/appkettle-off_base-thumb.png" width="188" alt="Off-base state">](docs/_static/appkettle-off_base.png) |
 
-![AppKettle vector artwork used in the card](assets/kettle.svg)
+<img src="assets/kettle.svg" width="160"
+  alt="AppKettle vector artwork used in the card">
 
 ## Documentation
 

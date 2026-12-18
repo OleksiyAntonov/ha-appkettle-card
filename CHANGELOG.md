@@ -12,3 +12,11 @@ here. The format follows
 [versioning strategy](docs/versioning.md).
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-18
+
+### Changed
+
+- Screenshots in the README and documentation are captured at double pixel
+  density, so they stay sharp on high-resolution screens.
+- The README shows the kettle drawing at a smaller size.
