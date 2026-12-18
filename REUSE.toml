@@ -19,6 +19,12 @@ SPDX-FileCopyrightText = "2026 Oleksiy Antonov"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
+path = "docs/_static/appkettle-*.png"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Oleksiy Antonov"
+SPDX-License-Identifier = "Apache-2.0 AND CC-BY-4.0"
+
+[[annotations]]
 path = ["dist/appkettle-card.js", "dist/appkettle-card.js.map"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Oleksiy Antonov"

@@ -23,6 +23,15 @@ Controls are disabled while the kettle cannot perform them. An invalid
 configuration, or an entity that does not belong to an AppKettle kettle, is
 shown as an error in place of the card.
 
+## Screenshots
+
+These screenshots use fictitious values in a local preview. The preview is not
+connected to a kettle, and its Home Assistant service calls are disabled.
+
+| Ready | Heating | Off base |
+| --- | --- | --- |
+| ![Ready state with a full water level and enabled controls](./_static/appkettle-ready.png) | ![Heating state with the reported target and estimated time](./_static/appkettle-heating.png) | ![Off-base state with the last measured temperature](./_static/appkettle-off_base.png) |
+
 ## Styling
 
 The card always uses one column. The target temperature sits above the kettle

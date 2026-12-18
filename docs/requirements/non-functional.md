@@ -22,16 +22,16 @@ NFR-MNT, NFR-LEG and NFR-DOC of the integration and are not repeated here.
 
 | ID | Requirement | Rationale | Prio | Verif. | Status | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| NFR-CARD-001 | The card shall insert entity states, attributes and error messages as text only, never as HTML markup. | Entity data must not inject markup or scripts into the dashboard. | High | T | Implemented | STK-001 |
-| NFR-CARD-002 | The card shall be released as one ES module `appkettle-card.js` without runtime dependencies or network requests of its own; its artwork is embedded. | HACS installs a single file; the card works without cloud services. | High | T, I | Implemented | STK-003, STK-005 |
-| NFR-CARD-003 | The card shall have a Semantic Version `MAJOR.MINOR.PATCH` in `package.json`, equal to its release tag and newest changelog section. | Users and HACS can identify each release. | High | T | Implemented | STK-005 |
-| NFR-CARD-004 | The repository shall pass HACS validation as a dashboard plugin with the minimum Home Assistant version stated in `hacs.json`. | The card is installable from HACS. | High | T | Implemented | STK-005 |
+| NFR-CARD-001 | The card shall insert entity states, attributes and error messages as text only, never as HTML markup. | Entity data must not inject markup or scripts into the dashboard. | High | T | Verified | STK-001 |
+| NFR-CARD-002 | The card shall be released as one ES module `appkettle-card.js` without runtime dependencies or network requests of its own; its artwork is embedded. | HACS installs a single file; the card works without cloud services. | High | T, I | Verified | STK-003, STK-005 |
+| NFR-CARD-003 | The card shall have a Semantic Version `MAJOR.MINOR.PATCH` in `package.json`, equal to its release tag and newest changelog section. | Users and HACS can identify each release. | High | T | Verified | STK-005 |
+| NFR-CARD-004 | The repository shall pass HACS validation as a dashboard plugin with the minimum Home Assistant version stated in `hacs.json`. | The card is installable from HACS. | High | T | Verified | STK-005 |
 
 ## Traceability
 
 | Requirement | Design element | Verification |
 | --- | --- | --- |
-| NFR-CARD-001 | `element()` helper (`textContent`, no `innerHTML`) in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` display |
-| NFR-CARD-002 | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`, inspection of `package.json` (dev dependencies only) |
-| NFR-CARD-003 | `scripts/versioning.py`, `release.yml` tag check | `tests/scripts/test_versioning.py` |
-| NFR-CARD-004 | `hacs.json`, `validate.yml` | CI `hacs` |
+| NFR-CARD-001 | `element()` helper (`textContent`, no `innerHTML`) in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` display; source inspection confirms entity and error values are assigned via `textContent` |
+| NFR-CARD-002 | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`; `package.json` has dev dependencies only; source has no independent fetch/XHR/WebSocket requests; live HACS install loads the card as one module resource |
+| NFR-CARD-003 | `scripts/versioning.py`, `release.yml` tag check | `tests/scripts/test_versioning.py`; `release.yml` checks on the tag, before any publishing step, that it is the latest `v<version>` tag matching `package.json` and the changelog, and fails the release otherwise |
+| NFR-CARD-004 | `hacs.json`, `validate.yml` | CI `hacs`; installed from HACS custom repository and rendered in the owner's HA |
