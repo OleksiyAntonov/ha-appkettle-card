@@ -8,10 +8,10 @@ SPDX-License-Identifier: Apache-2.0
 [![CI](https://github.com/OleksiyAntonov/ha-appkettle-card/actions/workflows/ci.yml/badge.svg)](https://github.com/OleksiyAntonov/ha-appkettle-card/actions/workflows/ci.yml)
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
 
-Lovelace dashboard card for the AppKettle Wi-Fi kettle. It shows and controls
-the entities of the
-[AppKettle integration](https://github.com/OleksiyAntonov/ha-appkettle) and
-never talks to the kettle itself. Requires Home Assistant 2026.3.0 or newer.
+Lovelace dashboard card for the AppKettle Wi-Fi kettle. It requires the
+[`ha-appkettle` integration](https://github.com/OleksiyAntonov/ha-appkettle)
+and Home Assistant 2026.3.0 or newer. The card uses the integration's entities
+and never talks to the kettle directly.
 
 The card shows the water level, status and temperature of the kettle and
 starts boil or keep warm only after confirmation.

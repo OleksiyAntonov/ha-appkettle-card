@@ -19,6 +19,7 @@ export const ENTITIES: Required<Entities> = {
   boil: "button.test_kettle_boil",
   warm: "button.test_kettle_start_keeping_warm",
   stop: "button.test_kettle_stop",
+  waterLimit: "binary_sensor.test_kettle_water_above_boil_limit",
 };
 
 export function registry(): RegistryEntry[] {
@@ -49,6 +50,7 @@ export interface KettleState {
   remaining?: string;
   remainingSeconds?: number;
   heatingSeconds?: number;
+  waterLimit?: string;
   temperatureAttributes?: Record<string, unknown>;
 }
 
@@ -74,5 +76,6 @@ export function states(kettle: KettleState = {}): States {
     [ENTITIES.boil]: entity("unknown"),
     [ENTITIES.warm]: entity("unknown"),
     [ENTITIES.stop]: entity("unknown"),
+    [ENTITIES.waterLimit]: entity(kettle.waterLimit ?? "off", { limit_ml: 1600 }),
   };
 }

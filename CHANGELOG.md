@@ -13,6 +13,24 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Show the integration's boil water limit (integration 0.2.0 or newer): while
+  water is above the limit, the volume blinks slowly in red and the Max
+  (100 °C) preset and Boil at 100 °C are disabled.
+
+### Changed
+
+- Action buttons now appear in the order Boil, Stop, Keep Warm in every
+  layout.
+
+### Fixed
+
+- A `fullscreen` card now stays within the dashboard view, so a docked Home
+  Assistant sidebar no longer covers the kettle.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

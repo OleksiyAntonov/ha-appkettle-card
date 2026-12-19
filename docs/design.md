@@ -41,7 +41,7 @@ library; the card adds no second path to the kettle.
 | `AppKettleCard` | Builds the shadow DOM with `createElement`; a changed entity rebuilds the view, while fullscreen-only reconfiguration preserves it. Updates in place on each `hass` change and every 30 seconds. Uses `sendAction()` to recheck gates and send one action per user action. Preset accessible names retain visible labels alongside beverage and temperature descriptions. | FR-CARD-003, FR-CARD-004, FR-CARD-009, FR-CARD-011, FR-CARD-013, NFR-CARD-001 |
 | `AppKettleCardEditor` | Uses Home Assistant `ha-form` selectors for the kettle entity, fullscreen setting and layout mode; preserves unedited card options such as `card_mod`. | FR-CARD-012, FR-CARD-014 |
 | `src/artwork.ts`, `assets/kettle.svg` | Embedded vector kettle drawing, its window outline and the volume-to-height scale of the marks. | FR-CARD-007, NFR-CARD-002 |
-| `src/styles.ts` | Static styles; `:host([fullscreen])` fills the view. The default is one centered column up to 480 px wide, with the kettle image and its scale overlay shifted down 8 px. A 560 px inline-size container query selects the three-column layout in `auto`; `layout="vertical"` suppresses it and `layout="horizontal"` forces it at any width. CSS Grid places the kettle scene on the left, two equal-height settings rows around a midpoint divider in the center, and stacked actions on the right. Settings are vertically centered in their rows; alerts appear below the settings. The same controls and telemetry are reused. Heating/warming badges use Home Assistant theme variables. | FR-CARD-012 |
+| `src/styles.ts` | Static styles; `:host([fullscreen])` fills the view between `--appkettle-view-left`/`--appkettle-view-right`, which `AppKettleCard` measures from its parent with a `ResizeObserver` so a docked sidebar never covers the card. The default is one centered column up to 480 px wide, with the kettle image and its scale overlay shifted down 8 px. A 560 px inline-size container query selects the three-column layout in `auto`; `layout="vertical"` suppresses it and `layout="horizontal"` forces it at any width. CSS Grid places the kettle scene on the left, two equal-height settings rows around a midpoint divider in the center, and stacked actions on the right. Settings are vertically centered in their rows; alerts appear below the settings. The same controls and telemetry are reused. Heating/warming badges use Home Assistant theme variables. | FR-CARD-012 |
 | `src/i18n.ts` | English and German texts. | FR-CARD-013 |
 | esbuild bundle | Produces the single ES module `dist/appkettle-card.js` (ES2022, minified); the SVG drawing is inlined as a data URL. A separate local source map is not referenced by the bundle. | NFR-CARD-002 |
 | `hacs.json`, `validate.yml` | HACS dashboard-plugin metadata and validation. | NFR-CARD-004 |
@@ -100,6 +100,10 @@ the card evaluates an empty state map, so cached measurements and status are
 not presented as current. It refreshes the display bindings again on
 reconnect. The kettle's own Connected sensor is shown without delay: the
 integration decides when the kettle is disconnected.
+
+The optional `waterLimit` role binds the integration's Water above boil
+limit binary sensor. Its absence (older integrations or a disabled entity)
+does not fail resolution and blocks nothing (FR-CARD-015).
 
 ## Water level
 

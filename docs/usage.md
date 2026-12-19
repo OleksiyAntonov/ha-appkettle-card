@@ -15,7 +15,7 @@ entity: sensor.kettle_status
 | Option | Required | Description |
 | --- | --- | --- |
 | `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor or a diagnostic sensor. The card finds the kettle's other entities through the entity registry. |
-| `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. Default: `false`. |
+| `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. A docked sidebar stays visible beside the card. Default: `false`. |
 | `layout` | No | `auto` selects a layout from the card's own width; `vertical` always uses one column; `horizontal` always uses three columns. Default: `auto`. |
 
 The card shows the water volume, status, temperature, boil target and
@@ -23,6 +23,14 @@ keep-warm duration. Boil and keep warm ask for confirmation; stop does not.
 Controls are disabled while the kettle cannot perform them. An invalid
 configuration, or an entity that does not belong to an AppKettle kettle, is
 shown as an error in place of the card.
+
+With integration 0.2.0 or newer, the card follows the integration's boil
+water limit: while **Water above boil limit** is on, the water volume blinks
+slowly in red (static red with reduced motion), its tooltip names the limit,
+and the Max (100 °C) preset and Boil at 100 °C are disabled. Lower targets,
+keep warm and stop stay available. The integration decides and enforces the
+limit; the card only shows it. Older integrations without the sensor are not
+affected.
 
 ## Screenshots
 
@@ -35,11 +43,17 @@ connected to a kettle, and its Home Assistant service calls are disabled.
 | --- | --- | --- |
 | ![Ready state with a full water level and enabled controls](./_static/appkettle-ready.png) | ![Heating state with the reported target and estimated time](./_static/appkettle-heating.png) | ![Off-base state with the last measured temperature](./_static/appkettle-off_base.png) |
 
+[Above the boil water limit](./_static/appkettle-over-limit.png): the volume
+is red, and Max and Boil at 100 °C are disabled.
+
 ### Landscape
 
 | Ready | Heating | Off base |
 | --- | --- | --- |
 | ![Ready state in the three-column layout](./_static/appkettle-ready-landscape.png) | ![Heating state with the estimated time in the three-column layout](./_static/appkettle-heating-landscape.png) | ![Off-base state with the last measured temperature in the three-column layout](./_static/appkettle-off_base-landscape.png) |
+
+[Fullscreen beside a docked sidebar](./_static/appkettle-fullscreen-sidebar.png):
+the entire card fits within the dashboard view.
 
 ## Styling
 
@@ -50,13 +64,14 @@ one-column layout is always used. In `horizontal` mode, the three-column
 layout is always used; a card width of at least 560 px is recommended.
 
 The vertical layout places the target temperature above the kettle and
-thermometer, followed by the keep-warm settings and action buttons. The
-horizontal layout places the kettle and thermometer on the left, target
-temperature and keep-warm duration controls in the center, and Boil, Keep Warm
-and Stop stacked on the right. A horizontal line divides the center controls
-at their midpoint. The temperature slider and presets are centered vertically
-in the upper half, and the keep-warm slider and presets are centered vertically
-in the lower half. The action buttons share the available height equally.
+thermometer, followed by the keep-warm settings and a row of action buttons.
+The horizontal layout places the kettle and thermometer on the left, target
+temperature and keep-warm duration controls in the center, and action buttons
+stacked on the right. The order is Boil, Stop, Keep Warm in both layouts.
+A horizontal line divides the center controls at their midpoint. The
+temperature slider and presets are centered vertically in the upper half, and
+the keep-warm slider and presets are centered vertically in the lower half.
+The stacked action buttons share the available height equally.
 
 Choose `layout` in the card's visual editor or set it in YAML:
 

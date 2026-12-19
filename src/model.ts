@@ -16,7 +16,8 @@ export type Role =
   | "heatingTime"
   | "boil"
   | "warm"
-  | "stop";
+  | "stop"
+  | "waterLimit";
 
 export type Entities = Partial<Record<Role, string>>;
 
@@ -67,6 +68,8 @@ export interface Model {
   boil: boolean;
   warm: boolean;
   stop: boolean;
+  waterAboveLimit: boolean;
+  waterLimit: number | null;
 }
 
 // FR-CARD-007: SVG y coordinate of the water surface, interpolated between
@@ -165,6 +168,11 @@ export function model(states: States, entities: Entities, now: number = Date.now
   // An unknown level (position not yet reported after a reconnect) does not
   // block boil; the kettle refuses heating without water itself (FR-CARD-009).
   const notEmpty = volume === null || volume > 0;
+  // FR-CARD-015: the integration decides; the card only mirrors its sensor.
+  const limitSensor = entity("waterLimit");
+  const waterAboveLimit = connected && limitSensor?.state === "on";
+  const limitMl = limitSensor?.attributes.limit_ml;
+  const waterLimit = typeof limitMl === "number" && Number.isFinite(limitMl) ? limitMl : null;
   return {
     connected,
     state,
@@ -185,7 +193,13 @@ export function model(states: States, entities: Entities, now: number = Date.now
     reportedTarget: active ? numberState(entity("reportedTarget"), 0, 100, "°C") : null,
     // FR-CARD-009: command gates; the integration enforces them again.
     boil:
-      available("boil") && seated && state !== "heating" && notEmpty && target !== null && duration !== null,
+      available("boil") &&
+      seated &&
+      state !== "heating" &&
+      notEmpty &&
+      target !== null &&
+      duration !== null &&
+      !(waterAboveLimit && target >= SETTINGS.target.max),
     warm:
       available("warm") &&
       seated &&
@@ -196,5 +210,7 @@ export function model(states: States, entities: Entities, now: number = Date.now
       duration !== null &&
       duration > 0,
     stop: available("stop"),
+    waterAboveLimit,
+    waterLimit,
   };
 }

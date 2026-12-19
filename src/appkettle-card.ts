@@ -85,8 +85,8 @@ const PRESETS: Readonly<Record<SettingKey, readonly (readonly [number, string?, 
 
 const COMMANDS: readonly (readonly [CommandKey, string])[] = [
   ["boil", "fire"],
-  ["warm", "heat-wave"],
   ["stop", "stop"],
+  ["warm", "heat-wave"],
 ];
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -237,6 +237,7 @@ function scaleMarks(): SVGElement[] {
 interface View {
   card: HTMLElement;
   volume: HTMLElement;
+  volumeMetric: HTMLElement;
   status: HTMLElement;
   statusText: HTMLElement;
   time: HTMLElement;
@@ -274,6 +275,10 @@ export class AppKettleCard extends HTMLElement {
   #timer: ReturnType<typeof setInterval> | undefined;
   #graceTimer: ReturnType<typeof setTimeout> | undefined;
   #graceExpired = false;
+  #viewObserver: ResizeObserver | undefined;
+  readonly #onViewResize = (): void => {
+    this.#applyViewBounds();
+  };
   readonly #root: ShadowRoot;
 
   constructor() {
@@ -301,6 +306,7 @@ export class AppKettleCard extends HTMLElement {
     }
     this.#config = next;
     this.toggleAttribute("fullscreen", next.fullscreen);
+    this.#trackViewBounds();
     if (next.layout === "auto") {
       this.removeAttribute("layout");
     } else {
@@ -343,6 +349,7 @@ export class AppKettleCard extends HTMLElement {
       this.#update();
     }, REFRESH_MS);
     this.#watchRegistry();
+    this.#trackViewBounds();
     this.#update();
     void this.#resolve();
   }
@@ -350,10 +357,54 @@ export class AppKettleCard extends HTMLElement {
   disconnectedCallback(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
+    this.#untrackViewBounds();
     this.#resetGrace();
     this.#stopWatchingRegistry();
     this.#cancelResolution();
     this.#resetActions();
+  }
+
+  // FR-CARD-012: a fixed fullscreen card spans the dashboard view, not the
+  // viewport, so a docked Home Assistant sidebar does not cover it.
+  #viewContainer(): Element | undefined {
+    const root = this.getRootNode();
+    return this.parentElement ?? (root instanceof ShadowRoot ? root.host : undefined);
+  }
+
+  #trackViewBounds(): void {
+    const container = this.#config?.fullscreen && this.isConnected ? this.#viewContainer() : undefined;
+    if (!container) {
+      this.#untrackViewBounds();
+      return;
+    }
+    if (!this.#viewObserver && typeof ResizeObserver === "function") {
+      this.#viewObserver = new ResizeObserver(this.#onViewResize);
+      this.#viewObserver.observe(container);
+      window.addEventListener("resize", this.#onViewResize);
+    }
+    this.#applyViewBounds();
+  }
+
+  #untrackViewBounds(): void {
+    if (this.#viewObserver) {
+      this.#viewObserver.disconnect();
+      this.#viewObserver = undefined;
+      window.removeEventListener("resize", this.#onViewResize);
+    }
+    this.style.removeProperty("--appkettle-view-left");
+    this.style.removeProperty("--appkettle-view-right");
+  }
+
+  #applyViewBounds(): void {
+    const bounds = this.#viewContainer()?.getBoundingClientRect();
+    if (!bounds || bounds.width <= 0) {
+      this.style.removeProperty("--appkettle-view-left");
+      this.style.removeProperty("--appkettle-view-right");
+      return;
+    }
+    const viewport = document.documentElement.clientWidth;
+    this.style.setProperty("--appkettle-view-left", `${String(Math.max(0, Math.round(bounds.left)))}px`);
+    this.style.setProperty("--appkettle-view-right", `${String(Math.max(0, Math.round(viewport - bounds.right)))}px`);
   }
 
   #resetActions(): void {
@@ -576,11 +627,13 @@ export class AppKettleCard extends HTMLElement {
     timeValue.hidden = true;
     const timeIcon = icon("clock-outline");
     const time = element("div", { className: "metric remaining-time" }, [timeIcon, timeValue]);
+    const volumeMetric = element(
+      "div",
+      { className: "metric volume", attributes: { title: t.volume, "aria-label": t.volume } },
+      [icon("water"), volume],
+    );
     const header = element("header", { className: "telemetry" }, [
-      element("div", { className: "metric volume", attributes: { title: t.volume, "aria-label": t.volume } }, [
-        icon("water"),
-        volume,
-      ]),
+      volumeMetric,
       status,
       time,
     ]);
@@ -733,6 +786,7 @@ export class AppKettleCard extends HTMLElement {
     this.#view = {
       card,
       volume,
+      volumeMetric,
       status,
       statusText,
       time,
@@ -774,6 +828,13 @@ export class AppKettleCard extends HTMLElement {
       value === null ? t.unknown : `${String(value)} ${unit}`;
     // Off the base nothing is measured: "—" instead of "no data".
     view.volume.textContent = m.volume === null && m.offBase ? "—" : display(m.volume, "ml");
+    // FR-CARD-015: slow red blink while the integration reports water above the boil limit.
+    view.volumeMetric.classList.toggle("over-limit", m.waterAboveLimit);
+    const volumeLabel = m.waterAboveLimit ? t.overLimit(m.waterLimit) : t.volume;
+    if (view.volumeMetric.title !== volumeLabel) {
+      view.volumeMetric.title = volumeLabel;
+      view.volumeMetric.setAttribute("aria-label", volumeLabel);
+    }
     const previous = m.temperature === null ? m.previousTemperature : null;
     view.temperature.textContent =
       previous !== null
@@ -853,7 +914,10 @@ export class AppKettleCard extends HTMLElement {
     for (const button of view.presets) {
       const key = button.dataset.preset;
       if (isSetting(key)) {
-        button.disabled = busy || unavailable(key);
+        button.disabled =
+          busy ||
+          unavailable(key) ||
+          (key === "target" && m.waterAboveLimit && Number(button.dataset.value) >= SETTINGS.target.max);
         button.setAttribute("aria-pressed", String(m[key] === Number(button.dataset.value)));
       }
     }

@@ -26,7 +26,8 @@ const horizontalLayout = (scope: string): string => `
 export const STYLE = `@layer appkettle {
   :host { display:block; color:var(--primary-text-color,#e8eef5); container-type:inline-size; }
   /* FR-CARD-012: fullscreen panel; the insets leave room for dashboard overlays. */
-  :host([fullscreen]) { position:fixed; inset:0; z-index:1; }
+  :host([fullscreen]) { position:fixed; inset:0; z-index:1;
+    left:var(--appkettle-view-left,0px); right:var(--appkettle-view-right,0px); }
   * { box-sizing:border-box; }
   ha-card { display:grid; grid-template-columns:minmax(0,1fr);
     grid-template-rows:44px minmax(0,1fr); gap:8px;
@@ -62,6 +63,11 @@ export const STYLE = `@layer appkettle {
   .metric span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
   ha-icon { --mdc-icon-size:24px; flex:none; }
   .volume { color:var(--primary-color,#58b9f1); }
+  .volume.over-limit { color:var(--error-color,#ff5252); }
+  @media (prefers-reduced-motion:no-preference) {
+    .volume.over-limit { animation:over-limit-blink 2.4s ease-in-out infinite; }
+    @keyframes over-limit-blink { 50% { opacity:.3; } }
+  }
   .layout { display:grid; width:100%; max-width:480px; justify-self:center;
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:minmax(0,1fr) auto; min-height:0; gap:8px; }
