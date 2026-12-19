@@ -21,6 +21,11 @@ here. The format follows
   water is above the limit, the volume blinks slowly in red and the Max
   (100 °C) preset and Boil at 100 °C are disabled.
 
+### Changed
+
+- Action buttons now appear in the order Boil, Stop, Keep Warm in every
+  layout.
+
 ### Fixed
 
 - A `fullscreen` card now stays within the dashboard view, so a docked Home
