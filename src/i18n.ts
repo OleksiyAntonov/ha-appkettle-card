@@ -28,6 +28,7 @@ export interface Texts {
   ago: (minutes: number) => string;
   lastTemperature: string;
   loading: string;
+  overLimit: (limit: number | null) => string;
 }
 
 export type ErrorKey =
@@ -128,6 +129,8 @@ const EN: Texts = {
   ago: (minutes) => `${String(minutes)} min ago`,
   lastTemperature: "Last measured temperature; the water may have cooled since",
   loading: "Finding the kettle entities…",
+  overLimit: (limit) =>
+    `Water above the boil limit${limit === null ? "" : ` of ${String(limit)} ml`}; boiling to 100 °C is blocked`,
 };
 
 // cspell:disable -- German texts
@@ -181,6 +184,8 @@ const DE: Texts = {
   ago: (minutes) => `vor ${String(minutes)} min`,
   lastTemperature: "Zuletzt gemessene Temperatur; das Wasser kann inzwischen abgekühlt sein",
   loading: "Wasserkocher-Entitäten werden gesucht…",
+  overLimit: (limit) =>
+    `Wasser über der Kochgrenze${limit === null ? "" : ` von ${String(limit)} ml`}; Kochen auf 100 °C ist gesperrt`,
 };
 // cspell:enable
 

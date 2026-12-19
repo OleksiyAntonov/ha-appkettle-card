@@ -148,6 +148,26 @@ describe("model (FR-CARD-009)", () => {
   });
 });
 
+describe("model water limit (FR-CARD-015)", () => {
+  it("blocks only a full boil while the integration reports water above the limit", () => {
+    const full = model(states({ target: "100", waterLimit: "on" }), ENTITIES);
+    expect(full).toMatchObject({ waterAboveLimit: true, waterLimit: 1600, boil: false, warm: true, stop: true });
+    expect(model(states({ target: "90", waterLimit: "on" }), ENTITIES).boil).toBe(true);
+  });
+
+  it.each(["off", "unknown", "unavailable"])("does not block for %s", (value) => {
+    const m = model(states({ target: "100", waterLimit: value }), ENTITIES);
+    expect(m).toMatchObject({ waterAboveLimit: false, boil: true });
+  });
+
+  it("ignores the sensor while disconnected or missing", () => {
+    expect(model(states({ connected: "off", waterLimit: "on" }), ENTITIES).waterAboveLimit).toBe(false);
+    const older: Partial<typeof ENTITIES> = { ...ENTITIES };
+    delete older.waterLimit;
+    expect(model(states({ target: "100" }), older)).toMatchObject({ waterAboveLimit: false, boil: true });
+  });
+});
+
 describe("texts (FR-CARD-013)", () => {
   it("formats ages in both languages", async () => {
     const { language, texts } = await import("../../src/i18n");

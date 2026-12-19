@@ -46,6 +46,7 @@ export const ROLES: Readonly<Record<Role, readonly [string, string]>> = {
   boil: ["button", "boil"],
   warm: ["button", "keep_warm_start"],
   stop: ["button", "stop"],
+  waterLimit: ["binary_sensor", "water_above_boil_limit"],
 };
 
 export const ROLE_NAMES: readonly Role[] = [
@@ -61,6 +62,7 @@ export const ROLE_NAMES: readonly Role[] = [
   "boil",
   "warm",
   "stop",
+  "waterLimit",
 ];
 
 export class EntityResolutionError extends LocalizedError {}

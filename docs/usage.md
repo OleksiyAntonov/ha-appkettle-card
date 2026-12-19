@@ -15,7 +15,7 @@ entity: sensor.kettle_status
 | Option | Required | Description |
 | --- | --- | --- |
 | `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor or a diagnostic sensor. The card finds the kettle's other entities through the entity registry. |
-| `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. Default: `false`. |
+| `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. A docked sidebar stays visible beside the card. Default: `false`. |
 | `layout` | No | `auto` selects a layout from the card's own width; `vertical` always uses one column; `horizontal` always uses three columns. Default: `auto`. |
 
 The card shows the water volume, status, temperature, boil target and
@@ -23,6 +23,14 @@ keep-warm duration. Boil and keep warm ask for confirmation; stop does not.
 Controls are disabled while the kettle cannot perform them. An invalid
 configuration, or an entity that does not belong to an AppKettle kettle, is
 shown as an error in place of the card.
+
+With integration 0.2.0 or newer, the card follows the integration's boil
+water limit: while **Water above boil limit** is on, the water volume blinks
+slowly in red (static red with reduced motion), its tooltip names the limit,
+and the Max (100 °C) preset and Boil at 100 °C are disabled. Lower targets,
+keep warm and stop stay available. The integration decides and enforces the
+limit; the card only shows it. Older integrations without the sensor are not
+affected.
 
 ## Screenshots
 

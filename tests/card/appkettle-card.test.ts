@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Oleksiy Antonov
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Verifies FR-CARD-010 registry recovery and FR-CARD-013 live-region updates.
+ * Verifies FR-CARD-010 registry recovery, FR-CARD-012 action order and FR-CARD-013 live-region updates.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -180,6 +180,16 @@ describe("configuration (FR-CARD-002)", () => {
     expect(validateConfig({ entity: ENTITIES.state, layout }).layout).toBe(layout);
   });
 
+  it.each(["auto", "vertical", "horizontal"])(
+    "orders action buttons Boil, Stop, Keep Warm for %s layout (FR-CARD-012)",
+    async (layout) => {
+      const { root } = await mounted(hass(), { entity: ENTITIES.state, layout });
+      const actions = [...root.querySelectorAll(".actions [data-action]")]
+        .map((button) => button.getAttribute("data-action"));
+      expect(actions).toEqual(["boil", "stop", "warm"]);
+    },
+  );
+
   it("changes layout mode without rebuilding the card", async () => {
     const { element, root } = await mounted();
     const cardElement = root.querySelector("ha-card");
@@ -265,6 +275,50 @@ describe("configuration (FR-CARD-002)", () => {
     const { element } = await mounted(hass(), { type: "custom:appkettle-card", entity: ENTITIES.state, fullscreen: true });
     expect(element.hasAttribute("fullscreen")).toBe(true);
     expect(element.getCardSize()).toBe(10);
+  });
+
+  it("keeps a fullscreen card within the dashboard view beside the sidebar (FR-CARD-012)", () => {
+    const observers: { callback: () => void; disconnect: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      readonly disconnect = vi.fn();
+      constructor(readonly callback: () => void) {
+        observers.push(this);
+      }
+      readonly observe = vi.fn();
+    });
+    const viewport = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1247);
+    let bounds = { left: 256, right: 1247, width: 991 };
+    const view = document.createElement("div");
+    view.getBoundingClientRect = () => DOMRect.fromRect({ x: bounds.left, y: 0, width: bounds.width, height: 0 });
+    document.body.append(view);
+    const element = card();
+    element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+    view.append(element);
+    try {
+      expect(element.style.getPropertyValue("--appkettle-view-left")).toBe("256px");
+      expect(element.style.getPropertyValue("--appkettle-view-right")).toBe("0px");
+
+      bounds = { left: 56, right: 1247, width: 1191 };
+      observers[0]?.callback();
+      expect(element.style.getPropertyValue("--appkettle-view-left")).toBe("56px");
+
+      bounds = { left: 0, right: 0, width: 0 };
+      window.dispatchEvent(new Event("resize"));
+      expect(element.style.getPropertyValue("--appkettle-view-left")).toBe("");
+
+      element.setConfig({ entity: ENTITIES.state, fullscreen: false });
+      expect(observers[0]?.disconnect).toHaveBeenCalledOnce();
+      expect(element.style.getPropertyValue("--appkettle-view-right")).toBe("");
+
+      element.setConfig({ entity: ENTITIES.state, fullscreen: true });
+      element.remove();
+      expect(observers).toHaveLength(2);
+      expect(observers[1]?.disconnect).toHaveBeenCalledOnce();
+    } finally {
+      view.remove();
+      viewport.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
 });
@@ -670,6 +724,30 @@ describe("display (FR-CARD-003..008, NFR-CARD-001)", () => {
     expect(max.textContent).toBe("Max");
     expect(max.getAttribute("aria-label")).toBe(`Max · ${description}`);
     expect(max.title).toBe(`Max · ${description}`);
+  });
+
+  it("flashes the volume and disables the full boil above the water limit (FR-CARD-015)", async () => {
+    const { root } = await mounted(hass(states({ target: "100", waterLimit: "on" }), "de-DE"));
+    const metric = root.querySelector(".volume");
+    expect(metric?.classList.contains("over-limit")).toBe(true);
+    expect(metric?.getAttribute("aria-label")).toBe(
+      "Wasser über der Kochgrenze von 1600 ml; Kochen auf 100 °C ist gesperrt",
+    );
+    expect(button(root, "[data-preset=target][data-value='100']").disabled).toBe(true);
+    expect(button(root, "[data-preset=target][data-value='90']").disabled).toBe(false);
+    expect(button(root, "[data-action=boil]").disabled).toBe(true);
+    expect(button(root, "[data-action=warm]").disabled).toBe(false);
+    expect(button(root, "[data-action=stop]").disabled).toBe(false);
+  });
+
+  it("restores the volume label when the water is within the limit", async () => {
+    const { root, element, hass: h } = await mounted(hass(states({ waterLimit: "on" })));
+    h.states = states();
+    element.hass = h;
+    const metric = root.querySelector(".volume");
+    expect(metric?.classList.contains("over-limit")).toBe(false);
+    expect(metric?.getAttribute("aria-label")).toBe("Water volume");
+    expect(button(root, "[data-preset=target][data-value='100']").disabled).toBe(false);
   });
 
   it("shows the heating estimate and reported target", async () => {
