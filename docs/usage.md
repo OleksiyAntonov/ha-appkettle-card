@@ -16,6 +16,7 @@ entity: sensor.kettle_status
 | --- | --- | --- |
 | `entity` | Yes | Any entity of the AppKettle kettle, for example its status sensor or a diagnostic sensor. The card finds the kettle's other entities through the entity registry. |
 | `fullscreen` | No | `true` fills the whole dashboard view, for example on a phone panel. Default: `false`. |
+| `layout` | No | `auto` selects a layout from the card's own width; `vertical` always uses one column; `horizontal` always uses three columns. Default: `auto`. |
 
 The card shows the water volume, status, temperature, boil target and
 keep-warm duration. Boil and keep warm ask for confirmation; stop does not.
@@ -28,15 +29,42 @@ shown as an error in place of the card.
 These screenshots use fictitious values in a local preview. The preview is not
 connected to a kettle, and its Home Assistant service calls are disabled.
 
+### Portrait
+
 | Ready | Heating | Off base |
 | --- | --- | --- |
 | ![Ready state with a full water level and enabled controls](./_static/appkettle-ready.png) | ![Heating state with the reported target and estimated time](./_static/appkettle-heating.png) | ![Off-base state with the last measured temperature](./_static/appkettle-off_base.png) |
 
+### Landscape
+
+| Ready | Heating | Off base |
+| --- | --- | --- |
+| ![Ready state in the three-column layout](./_static/appkettle-ready-landscape.png) | ![Heating state with the estimated time in the three-column layout](./_static/appkettle-heating-landscape.png) | ![Off-base state with the last measured temperature in the three-column layout](./_static/appkettle-off_base-landscape.png) |
+
 ## Styling
 
-The card always uses one column. The target temperature sits above the kettle
-and thermometer, followed by the keep-warm settings and action buttons.
-On wide dashboards the content stays centered and is at most 480 px wide.
+In `auto` mode, the card uses one column below 560 px of card width and three
+columns at 560 px or more. This uses the card's available width, not the
+viewport width, device type or screen orientation. In `vertical` mode the
+one-column layout is always used. In `horizontal` mode, the three-column
+layout is always used; a card width of at least 560 px is recommended.
+
+The vertical layout places the target temperature above the kettle and
+thermometer, followed by the keep-warm settings and action buttons. The
+horizontal layout places the kettle and thermometer on the left, target
+temperature and keep-warm duration controls in the center, and Boil, Keep Warm
+and Stop stacked on the right. A horizontal line divides the center controls
+at their midpoint. The temperature slider and presets are centered vertically
+in the upper half, and the keep-warm slider and presets are centered vertically
+in the lower half. The action buttons share the available height equally.
+
+Choose `layout` in the card's visual editor or set it in YAML:
+
+```yaml
+type: custom:appkettle-card
+entity: sensor.kettle_status
+layout: auto
+```
 
 | CSS variable | Default | Description |
 | --- | --- | --- |

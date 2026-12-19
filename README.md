@@ -21,9 +21,17 @@ starts boil or keep warm only after confirmation.
 Fictitious values shown in a local preview; the screenshots are not connected
 to a kettle. Select a thumbnail to open the full-size image.
 
+### Portrait
+
 | Ready | Heating | Off base |
 | --- | --- | --- |
 | [<img src="docs/_static/appkettle-ready-thumb.png" width="188" alt="Ready state">](docs/_static/appkettle-ready.png) | [<img src="docs/_static/appkettle-heating-thumb.png" width="188" alt="Heating state">](docs/_static/appkettle-heating.png) | [<img src="docs/_static/appkettle-off_base-thumb.png" width="188" alt="Off-base state">](docs/_static/appkettle-off_base.png) |
+
+### Landscape
+
+| Ready | Heating | Off base |
+| --- | --- | --- |
+| [<img src="docs/_static/appkettle-ready-landscape-thumb.png" width="188" alt="Ready state in landscape">](docs/_static/appkettle-ready-landscape.png) | [<img src="docs/_static/appkettle-heating-landscape-thumb.png" width="188" alt="Heating state in landscape">](docs/_static/appkettle-heating-landscape.png) | [<img src="docs/_static/appkettle-off_base-landscape-thumb.png" width="188" alt="Off-base state in landscape">](docs/_static/appkettle-off_base-landscape.png) |
 
 <img src="assets/kettle.svg" width="160"
   alt="AppKettle vector artwork used in the card">
