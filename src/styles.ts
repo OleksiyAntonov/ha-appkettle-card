@@ -32,11 +32,12 @@ export const STYLE = `@layer appkettle {
   ha-card { display:grid; grid-template-columns:minmax(0,1fr);
     grid-template-rows:44px minmax(0,1fr); gap:8px;
     height:var(--appkettle-card-height,640px); padding:12px; overflow:hidden; }
+  /* Add only the part of a side safe area not already covered by the view offset. */
   :host([fullscreen]) ha-card { height:100%; border:0; border-radius:0;
     padding:calc(var(--appkettle-inset-top,8px) + env(safe-area-inset-top, 0px))
-      calc(12px + env(safe-area-inset-right, 0px))
+      calc(12px + max(0px, env(safe-area-inset-right, 0px) - var(--appkettle-view-right, 0px)))
       calc(var(--appkettle-inset-bottom,64px) + env(safe-area-inset-bottom, 0px))
-      calc(12px + env(safe-area-inset-left, 0px));
+      calc(12px + max(0px, env(safe-area-inset-left, 0px) - var(--appkettle-view-left, 0px)));
     background:var(--ha-card-background,var(--card-background-color,#17212d)); }
   .telemetry { display:grid; width:100%; max-width:480px; justify-self:center;
     grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:4px; align-items:center; }

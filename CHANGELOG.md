@@ -13,6 +13,14 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
+### Fixed
+
+- Fullscreen cards no longer add the iPhone landscape safe area a second time
+  when Home Assistant has already inset the dashboard view, which left empty
+  space beside the action buttons.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
