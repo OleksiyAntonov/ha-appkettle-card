@@ -13,6 +13,18 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Add `layout: auto|vertical|horizontal` and a visual-editor selector. Automatic
+  layout now follows the card's width rather than the device orientation.
+
+### Fixed
+
+- Short landscape screens now show the kettle on the left, temperature and
+  duration controls in the center, and full-height stacked actions on the right.
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

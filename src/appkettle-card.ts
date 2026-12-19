@@ -24,10 +24,13 @@ export const RESOLVE_RETRY_MS = 5000;
 // FR-CARD-003: a short Home Assistant reconnect keeps dimmed values instead of flashing "Disconnected".
 export const RECONNECT_GRACE_MS = 5000;
 
+export type CardLayout = "auto" | "vertical" | "horizontal";
+
 export interface AppKettleCardConfig {
   type: string;
   entity: string;
   fullscreen: boolean;
+  layout: CardLayout;
 }
 
 type ConnectionEvent = "ready" | "disconnected";
@@ -51,6 +54,17 @@ interface CustomCardEntry {
   type: string;
   name: string;
   description: string;
+}
+
+interface HomeAssistantFormSchemaEntry {
+  name: string;
+  selector: Record<string, unknown>;
+}
+
+interface HomeAssistantFormElement extends HTMLElement {
+  hass: HomeAssistant;
+  data: Record<string, unknown>;
+  schema: HomeAssistantFormSchemaEntry[];
 }
 
 declare global {
@@ -108,16 +122,21 @@ export function validateConfig(config: unknown): AppKettleCardConfig {
     throw new Error("Invalid configuration");
   }
   const { type, entity, fullscreen } = config;
+  const layout = config.layout ?? "auto";
   if (typeof entity !== "string" || !/^[a-z_]+\.[a-z0-9_]+$/.test(entity)) {
     throw new Error("Set 'entity' to an AppKettle entity ID");
   }
   if (fullscreen !== undefined && typeof fullscreen !== "boolean") {
     throw new Error("'fullscreen' must be true or false");
   }
+  if (layout !== "auto" && layout !== "vertical" && layout !== "horizontal") {
+    throw new Error("'layout' must be 'auto', 'vertical' or 'horizontal'");
+  }
   return {
     type: typeof type === "string" ? type : `custom:${CARD_TYPE}`,
     entity,
     fullscreen: fullscreen === true,
+    layout,
   };
 }
 
@@ -262,6 +281,14 @@ export class AppKettleCard extends HTMLElement {
     this.#root = this.attachShadow({ mode: "open" });
   }
 
+  static getConfigElement(): HTMLElement {
+    return document.createElement(`${CARD_TYPE}-editor`);
+  }
+
+  static getStubConfig(): Record<string, unknown> {
+    return { type: `custom:${CARD_TYPE}`, entity: "", layout: "auto" };
+  }
+
   setConfig(config: unknown): void {
     const next = validateConfig(config);
     const entityChanged = next.entity !== this.#config?.entity;
@@ -274,6 +301,11 @@ export class AppKettleCard extends HTMLElement {
     }
     this.#config = next;
     this.toggleAttribute("fullscreen", next.fullscreen);
+    if (next.layout === "auto") {
+      this.removeAttribute("layout");
+    } else {
+      this.setAttribute("layout", next.layout);
+    }
     if (entityChanged) {
       this.#render();
     }
@@ -693,8 +725,7 @@ export class AppKettleCard extends HTMLElement {
         element("div", { className: "controls" }, [
           setting("duration"),
           element("div", { className: "actions" }, actions),
-          error,
-          imageError,
+          element("div", { className: "errors" }, [error, imageError]),
         ]),
       ]),
     ]);
@@ -909,10 +940,78 @@ export class AppKettleCard extends HTMLElement {
   }
 }
 
+class AppKettleCardEditor extends HTMLElement {
+  #hass?: HomeAssistant;
+  #config: Record<string, unknown> = {};
+  #form?: HomeAssistantFormElement;
+
+  set hass(hass: HomeAssistant) {
+    this.#hass = hass;
+    if (this.#form === undefined) {
+      this.#render();
+    } else {
+      this.#form.hass = hass;
+    }
+  }
+
+  setConfig(config: unknown): void {
+    this.#config = isRecord(config) ? { ...config } : {};
+    if (this.#form === undefined) {
+      this.#render();
+    } else {
+      this.#form.data = this.#formData();
+    }
+  }
+
+  #formData(): Record<string, unknown> {
+    return { ...this.#config, layout: this.#config.layout ?? "auto" };
+  }
+
+  #render(): void {
+    if (this.#hass === undefined) {
+      return;
+    }
+    const form = document.createElement("ha-form") as HomeAssistantFormElement;
+    form.hass = this.#hass;
+    form.data = this.#formData();
+    form.schema = [
+      { name: "entity", selector: { entity: { filter: { integration: "appkettle" } } } },
+      { name: "fullscreen", selector: { boolean: {} } },
+      {
+        name: "layout",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { label: "Automatic", value: "auto" },
+              { label: "Vertical", value: "vertical" },
+              { label: "Horizontal", value: "horizontal" },
+            ],
+          },
+        },
+      },
+    ];
+    form.addEventListener("value-changed", (event) => {
+      const { value } = (event as CustomEvent<{ value: Record<string, unknown> }>).detail;
+      this.#config = { ...this.#config, ...value };
+      this.dispatchEvent(new CustomEvent("config-changed", {
+        detail: { config: this.#config },
+        bubbles: true,
+        composed: true,
+      }));
+    });
+    this.#form = form;
+    this.replaceChildren(form);
+  }
+}
+
 // FR-CARD-001: register once, even if the resource is loaded twice.
 export function register(): void {
   if (customElements.get(CARD_TYPE) === undefined) {
     customElements.define(CARD_TYPE, AppKettleCard);
+  }
+  if (customElements.get(`${CARD_TYPE}-editor`) === undefined) {
+    customElements.define(`${CARD_TYPE}-editor`, AppKettleCardEditor);
   }
   window.customCards ??= [];
   if (!window.customCards.some((card) => card.type === CARD_TYPE)) {

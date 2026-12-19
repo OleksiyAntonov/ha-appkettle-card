@@ -3,8 +3,28 @@
 // Static card styles; no entity data is ever interpolated here (NFR-CARD-001).
 // FR-CARD-014: the layer lets unlayered card-mod rules override any card rule.
 
+const horizontalLayout = (scope: string): string => `
+  ${scope}.telemetry { max-width:none; }
+  ${scope}.layout { max-width:none; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 64px;
+    grid-template-rows:minmax(96px,1fr) 2px minmax(96px,1fr) auto;
+    gap:0 12px; overflow-y:auto; }
+  ${scope}.layout::before { content:""; grid-area:2 / 2;
+    background:color-mix(in srgb,var(--primary-text-color,#e8eef5) 45%,transparent); }
+  ${scope}.scene-panel, ${scope}.controls { display:contents; }
+  ${scope}.scene { grid-area:1 / 1 / 5; }
+  ${scope}.kettle img, ${scope}.kettle svg { transform:none; }
+  ${scope}.scene-panel > .settings { grid-area:1 / 2; }
+  ${scope}.controls > .settings { grid-area:3 / 2; }
+  ${scope}.settings { align-self:center; gap:4px; }
+  ${scope}.actions { grid-area:1 / 3 / 5; grid-template-columns:minmax(0,1fr);
+    grid-template-rows:repeat(3,minmax(50px,1fr)); gap:8px; margin:0; padding:6px; }
+  ${scope}.presets button { padding-inline:0; gap:2px; }
+  ${scope}.presets ha-icon { --mdc-icon-size:16px; }
+  ${scope}.errors { display:block; grid-area:4 / 2; overflow-wrap:anywhere; }
+`;
+
 export const STYLE = `@layer appkettle {
-  :host { display:block; color:var(--primary-text-color,#e8eef5); }
+  :host { display:block; color:var(--primary-text-color,#e8eef5); container-type:inline-size; }
   /* FR-CARD-012: fullscreen panel; the insets leave room for dashboard overlays. */
   :host([fullscreen]) { position:fixed; inset:0; z-index:1; }
   * { box-sizing:border-box; }
@@ -94,7 +114,12 @@ export const STYLE = `@layer appkettle {
   input[aria-disabled=true] { opacity:.4; pointer-events:none; }
   button:focus-visible,input:focus-visible { outline:3px solid var(--primary-color,#58b9f1); outline-offset:3px; }
   .error { margin:8px 0; color:var(--error-color,#ff8a80); white-space:pre-wrap; }
+  .errors { display:contents; }
   .notice { width:100%; max-width:480px; justify-self:center; padding:16px; }
+  @container (min-width:560px) {
+    ${horizontalLayout(':host(:not([layout="vertical"])) ')}
+  }
+  ${horizontalLayout(':host([layout="horizontal"]) ')}
   [hidden] { display:none !important; }
 }
 `;

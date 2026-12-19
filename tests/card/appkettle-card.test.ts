@@ -18,7 +18,6 @@ import {
 } from "../../src/appkettle-card";
 import { formatError, language, LocalizedError } from "../../src/i18n";
 import type { States } from "../../src/model";
-import { STYLE } from "../../src/styles";
 import { ENTITIES, registry, states } from "./fixtures";
 
 function card(): AppKettleCard {
@@ -153,7 +152,15 @@ describe("localized errors (FR-CARD-013)", () => {
 });
 
 describe("configuration (FR-CARD-002)", () => {
-  it.each([null, "text", {}, { entity: "" }, { entity: "Not An Entity" }, { entity: ENTITIES.state, fullscreen: "yes" }])(
+  it.each([
+    null,
+    "text",
+    {},
+    { entity: "" },
+    { entity: "Not An Entity" },
+    { entity: ENTITIES.state, fullscreen: "yes" },
+    { entity: ENTITIES.state, layout: "tablet" },
+  ])(
     "rejects %j",
     (config) => {
       expect(() => validateConfig(config)).toThrow(Error);
@@ -165,6 +172,78 @@ describe("configuration (FR-CARD-002)", () => {
       type: `custom:${CARD_TYPE}`,
       entity: ENTITIES.state,
       fullscreen: false,
+      layout: "auto",
+    });
+  });
+
+  it.each(["auto", "vertical", "horizontal"])("accepts layout %s", (layout) => {
+    expect(validateConfig({ entity: ENTITIES.state, layout }).layout).toBe(layout);
+  });
+
+  it("changes layout mode without rebuilding the card", async () => {
+    const { element, root } = await mounted();
+    const cardElement = root.querySelector("ha-card");
+    expect(element.hasAttribute("layout")).toBe(false);
+
+    element.setConfig({ entity: ENTITIES.state, layout: "horizontal" });
+    expect(element.getAttribute("layout")).toBe("horizontal");
+    expect(root.querySelector("ha-card")).toBe(cardElement);
+
+    element.setConfig({ entity: ENTITIES.state, layout: "vertical" });
+    expect(element.getAttribute("layout")).toBe("vertical");
+
+    element.setConfig({ entity: ENTITIES.state, layout: "auto" });
+    expect(element.hasAttribute("layout")).toBe(false);
+  });
+
+  it("exposes layout in the visual editor and preserves unrelated options", () => {
+    interface EditorElement extends HTMLElement {
+      hass: HomeAssistant;
+      setConfig: (config: unknown) => void;
+    }
+    interface FormElement extends HTMLElement {
+      data: Record<string, unknown>;
+      schema: { name: string; selector: Record<string, unknown> }[];
+    }
+    const editor = AppKettleCard.getConfigElement() as EditorElement;
+    editor.setConfig({
+      entity: ENTITIES.state,
+      card_mod: { style: "ha-card { border-radius: 12px; }" },
+    });
+    editor.hass = hass();
+    const form = editor.querySelector<FormElement>("ha-form");
+    expect(form?.data.layout).toBe("auto");
+    expect(form?.schema.map(({ name }) => name)).toEqual(["entity", "fullscreen", "layout"]);
+    expect(form?.schema.find(({ name }) => name === "layout")?.selector).toMatchObject({
+      select: {
+        options: [
+          { label: "Automatic", value: "auto" },
+          { label: "Vertical", value: "vertical" },
+          { label: "Horizontal", value: "horizontal" },
+        ],
+      },
+    });
+    let changedEvent: Event | undefined;
+    editor.addEventListener("config-changed", (event) => {
+      changedEvent = event;
+    });
+
+    form?.dispatchEvent(new CustomEvent("value-changed", {
+      detail: { value: { entity: ENTITIES.state, layout: "horizontal" } },
+    }));
+
+    expect(changedEvent).toBeInstanceOf(CustomEvent);
+    if (!(changedEvent instanceof CustomEvent)) {
+      throw new TypeError("visual editor did not emit config-changed");
+    }
+    const detail: unknown = changedEvent.detail;
+    if (typeof detail !== "object" || detail === null || !("config" in detail)) {
+      throw new TypeError("visual editor emitted an invalid configuration");
+    }
+    expect(detail.config).toMatchObject({
+      entity: ENTITIES.state,
+      layout: "horizontal",
+      card_mod: { style: "ha-card { border-radius: 12px; }" },
     });
   });
 
@@ -188,14 +267,6 @@ describe("configuration (FR-CARD-002)", () => {
     expect(element.getCardSize()).toBe(10);
   });
 
-  it("keeps a centered single-column layout at every width (FR-CARD-012)", () => {
-    const styles = STYLE.replace(/\s+/g, " ");
-    expect(styles).toContain(
-      ".layout { display:grid; width:100%; max-width:480px; justify-self:center; grid-template-columns:minmax(0,1fr);",
-    );
-    expect(styles).not.toContain("@container appkettle");
-    expect(styles.split("}").length).toBe(styles.split("{").length);
-  });
 });
 
 describe("entity resolution (FR-CARD-010)", () => {
