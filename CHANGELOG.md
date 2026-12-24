@@ -17,6 +17,10 @@ here. The format follows
 
 ### Fixed
 
+- In fullscreen mode the telemetry row keeps 48 px free at its end edge
+  (`--appkettle-inset-end`), so the remaining time no longer sits under the
+  iOS Companion app's kiosk-settings button in the top-right corner
+  (FR-CARD-012).
 - On browsers without container queries, such as Safari on iOS 15
   (iPhone 7), a fullscreen card now switches to the three-column layout at a
   viewport width of 560 px or more instead of collapsing the kettle in

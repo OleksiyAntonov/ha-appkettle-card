@@ -87,6 +87,7 @@ layout: auto
 | `--appkettle-inset-top` | `8px` | Top inset in fullscreen mode. |
 | `--appkettle-inset-bottom` | `64px` | Bottom inset in fullscreen mode, for example for a navigation bar. |
 | `--appkettle-inset-start` | `48px` | Start inset in fullscreen mode, for example for a menu button. |
+| `--appkettle-inset-end` | `48px` | End inset of the top row in fullscreen mode, for example for the iOS Companion app's kiosk-settings button. |
 
 Set them in a theme or with card-mod (see below).
 
