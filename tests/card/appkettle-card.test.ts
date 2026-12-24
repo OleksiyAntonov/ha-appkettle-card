@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Oleksiy Antonov
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Verifies FR-CARD-010 registry recovery, FR-CARD-012 action order and FR-CARD-013 live-region updates.
+ * Verifies FR-CARD-010 registry recovery, FR-CARD-012 action order, FR-CARD-013 live-region updates and
+ * the NFR-CARD-005 fallback for browsers without container queries.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,7 @@ import {
 } from "../../src/appkettle-card";
 import { formatError, language, LocalizedError } from "../../src/i18n";
 import type { States } from "../../src/model";
+import { STYLE } from "../../src/styles";
 import { ENTITIES, registry, states } from "./fixtures";
 
 function card(): AppKettleCard {
@@ -321,6 +323,18 @@ describe("configuration (FR-CARD-002)", () => {
     }
   });
 
+});
+
+describe("browsers without container queries (NFR-CARD-005)", () => {
+  it("uses the viewport width for a fullscreen auto layout", () => {
+    expect(STYLE).toMatch(
+      /@supports not \(container-type:inline-size\) \{\s*@media \(min-width:560px\) \{\s*:host\(\[fullscreen\]:not\(\[layout="vertical"\]\)\) \.telemetry/,
+    );
+  });
+
+  it("gives the divider a theme color before color-mix()", () => {
+    expect(STYLE).toMatch(/background:var\(--divider-color,#49515d\);\s*background:color-mix/);
+  });
 });
 
 describe("entity resolution (FR-CARD-010)", () => {

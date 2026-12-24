@@ -9,6 +9,7 @@ const horizontalLayout = (scope: string): string => `
     grid-template-rows:minmax(96px,1fr) 2px minmax(96px,1fr) auto;
     gap:0 12px; overflow-y:auto; }
   ${scope}.layout::before { content:""; grid-area:2 / 2;
+    background:var(--divider-color,#49515d);
     background:color-mix(in srgb,var(--primary-text-color,#e8eef5) 45%,transparent); }
   ${scope}.scene-panel, ${scope}.controls { display:contents; }
   ${scope}.scene { grid-area:1 / 1 / 5; }
@@ -125,6 +126,13 @@ export const STYLE = `@layer appkettle {
   .notice { width:100%; max-width:480px; justify-self:center; padding:16px; }
   @container (min-width:560px) {
     ${horizontalLayout(':host(:not([layout="vertical"])) ')}
+  }
+  /* NFR-CARD-005: without container queries (iOS 15 Safari) a fullscreen card, which spans the
+     viewport, takes its auto layout from the viewport width instead. */
+  @supports not (container-type:inline-size) {
+    @media (min-width:560px) {
+      ${horizontalLayout(':host([fullscreen]:not([layout="vertical"])) ')}
+    }
   }
   ${horizontalLayout(':host([layout="horizontal"]) ')}
   [hidden] { display:none !important; }
