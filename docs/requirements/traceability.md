@@ -24,14 +24,14 @@ system repository ([ownership](index.md#ownership)).
 | Document | Requirements | Verified | Implemented | Open | Other |
 | --- | --- | --- | --- | --- | --- |
 | [Functional](functional.md) | 15 | 15 | 0 | 0 | 0 |
-| [Non-functional](non-functional.md) | 4 | 4 | 0 | 0 | 0 |
-| **Total** | **19** | **19** | **0** | **0** | **0** |
+| [Non-functional](non-functional.md) | 5 | 4 | 1 | 0 | 0 |
+| **Total** | **20** | **19** | **1** | **0** | **0** |
 
 ## Stakeholder needs cited
 
 | Need | Refined by |
 | --- | --- |
-| STK-001 | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, NFR-CARD-001 |
+| STK-001 | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, NFR-CARD-001, NFR-CARD-005 |
 | STK-002 | FR-CARD-004, FR-CARD-009, FR-CARD-010, FR-CARD-011 |
 | STK-003 | NFR-CARD-002 |
 | STK-004 | FR-CARD-004, FR-CARD-009, FR-CARD-011 |
@@ -60,3 +60,4 @@ system repository ([ownership](index.md#ownership)).
 | NFR-CARD-002 | [Non-functional](non-functional.md) | STK-003, STK-005 | Verified | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`; `package.json` has dev dependencies only; source has no independent fetch/XHR/WebSocket requests; live HACS install loads the card as one module resource |
 | NFR-CARD-003 | [Non-functional](non-functional.md) | STK-005 | Verified | `scripts/versioning.py`, `release.yml` tag check | `tests/scripts/test_versioning.py`; `release.yml` checks on the tag, before any publishing step, that it is the latest `v<version>` tag matching `package.json` and the changelog, and fails the release otherwise |
 | NFR-CARD-004 | [Non-functional](non-functional.md) | STK-005 | Verified | `hacs.json`, `validate.yml` | CI `hacs`; installed from HACS custom repository and rendered in the owner's HA |
+| NFR-CARD-005 | [Non-functional](non-functional.md) | STK-001 | Implemented | `@supports not (container-type:inline-size)` viewport rule and divider fallback in `src/styles.ts` | `tests/card/appkettle-card.test.ts`; demonstration on the iPhone 7 in landscape |

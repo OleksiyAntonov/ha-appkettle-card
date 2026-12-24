@@ -13,6 +13,15 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-24
+
+### Fixed
+
+- On browsers without container queries, such as Safari on iOS 15
+  (iPhone 7), a fullscreen card now switches to the three-column layout at a
+  viewport width of 560 px or more instead of collapsing the kettle in
+  landscape (NFR-CARD-005).
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

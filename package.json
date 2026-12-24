@@ -1,6 +1,6 @@
 {
   "name": "appkettle-card",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Lovelace card for AppKettle Wi-Fi kettles in Home Assistant",
   "license": "Apache-2.0",
