@@ -26,7 +26,8 @@ const horizontalLayout = (scope: string): string => `
 
 export const STYLE = `@layer appkettle {
   :host { display:block; color:var(--primary-text-color,#e8eef5); container-type:inline-size; }
-  /* FR-CARD-012: fullscreen panel; the insets leave room for dashboard overlays. */
+  /* FR-CARD-012: fullscreen panel; the insets leave room for dashboard overlays, including the
+     iOS Companion app's kiosk-settings button in the top-end corner. */
   :host([fullscreen]) { position:fixed; inset:0; z-index:1;
     left:var(--appkettle-view-left,0px); right:var(--appkettle-view-right,0px); }
   * { box-sizing:border-box; }
@@ -42,7 +43,8 @@ export const STYLE = `@layer appkettle {
     background:var(--ha-card-background,var(--card-background-color,#17212d)); }
   .telemetry { display:grid; width:100%; max-width:480px; justify-self:center;
     grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:4px; align-items:center; }
-  :host([fullscreen]) .telemetry { padding-left:var(--appkettle-inset-start,48px); }
+  :host([fullscreen]) .telemetry { padding-left:var(--appkettle-inset-start,48px);
+    padding-right:var(--appkettle-inset-end,48px); }
   .metric { display:flex; align-items:center; min-width:0; gap:4px;
     font-size:clamp(16px,4.5vw,25px); font-weight:650; white-space:nowrap; }
   .center { grid-column:2; grid-row:1; justify-self:center; padding:5px 12px; border-radius:20px;
