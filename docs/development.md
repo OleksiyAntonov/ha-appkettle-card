@@ -36,13 +36,16 @@ Commit and push changes to `origin/dev`, then open a pull request with base
 
 The `main` ruleset requires these GitHub Actions checks:
 
-- `lint`
-- `test`
-- `build`
-- `Build documentation`
-- `hacs`
+- `ci / lint`
+- `ci / test (ubuntu-latest)`
+- `ci / build`
+- `ci / Build documentation`
+- `validate / hacs`
 
-The `build` job runs after `lint` and `test`. The PR branch must be up to date
+The jobs come from the reusable workflows of
+[belaypin](https://github.com/OleksiyAntonov/belaypin), pinned to a release
+tag; GitHub names each check `<caller job> / <job>`. The `build` job runs
+after `lint` and `test`. The PR branch must be up to date
 with `main` before it can merge. The ruleset requires zero approving reviews
 and resolved review threads, and does not require Code Owner approval, so
 solo development is supported. Code scanning results (CodeQL for Actions,
@@ -63,10 +66,10 @@ git push
 
 ## Checks versus publication
 
-The CI workflow runs lint, tests and the card build for pull requests and
-pushes to `main`. The Validate workflow runs the HACS action. The Docs
-workflow builds the documentation for pull requests and pushes to `main`,
-but does not deploy it.
+The CI workflow runs the Make targets for lint, spelling, tests, the card
+build and the documentation for pull requests and pushes to `main` and
+`dev`; the documentation is built but not deployed. The Validate workflow
+runs the HACS action.
 
 Before the first published release, HACS validates the bundle from the Git
 tree at `dist/appkettle-card.js`. Run `npm run build` with card changes and

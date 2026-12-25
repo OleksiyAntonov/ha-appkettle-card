@@ -14,9 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  hacs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: hacs/action@22.5.0
-        with:
-          category: plugin
+  validate:
+    uses: OleksiyAntonov/belaypin/.github/workflows/reusable-ha-validate.yml@v0.2.1
+    with:
+      category: plugin

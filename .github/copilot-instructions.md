@@ -17,7 +17,7 @@ Lovelace card (HACS dashboard plugin) for the AppKettle integration.
 | `docs/requirements/` | Requirements, one document per type (overview in `index.md`). |
 | `docs/design.md` | Architecture and detailed design. |
 | `docs/conf.py`, `docs/index.md` | Sphinx documentation site (MyST Markdown). |
-| `.github/workflows/` | CI, HACS validation, CodeQL, docs and release. |
+| `.github/workflows/` | Callers of the belaypin reusable workflows: CI (including docs), HACS validation, CodeQL and release. |
 
 ## Commands
 
@@ -27,6 +27,7 @@ pass before you finish:
 - `make setup` — `npm install` and `uv sync`; `make ci-deps` installs
   exactly from `package-lock.json` and `uv.lock` (CI and releases)
 - `make lint` / `make format` — ESLint, `tsc` and ruff
+- `make spell` — cspell on every tracked text file
 - `make typecheck` — `tsc --noEmit` and strict mypy (documentation extensions)
 - `make reuse` — SPDX/REUSE compliance
 - `make test` — Vitest with at least 95 % coverage
