@@ -60,7 +60,7 @@ then commit and tag yourself; the targets never commit, tag or push.
    ```bash
    make traceability
    make check
-   uv run python scripts/traceability.py --require-verified
+   uv run belaypin trace --require-verified
    ```
 
    Merge the release candidate into `main` by pull request and wait for its

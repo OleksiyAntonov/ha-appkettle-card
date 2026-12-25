@@ -51,8 +51,11 @@ and legal requirements. Those documents live there and are not copied here.
 
 - Every requirement in this repository belongs to the card; source tables
   and the generated matrix omit the redundant Owner column.
-- The `Source` column cites system stakeholder needs (`STK-*`); they are not
-  validated against a local document.
+- The `Source` column cites system stakeholder needs (`STK-*`). They are
+  validated against `ha-appkettle.json`, a committed snapshot of the system
+  repository's requirements manifest at a pinned `ref` in `pyproject.toml`.
+  To take over changed needs, update `ref` and run `uv run belaypin pull`
+  and `make traceability`.
 - The card never talks to the kettle. It reads and controls only the
   entities of the AppKettle integration through Home Assistant; the system
   safety requirements (`SR`) stay enforced by the integration and library.

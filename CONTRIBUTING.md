@@ -17,7 +17,7 @@ documentation and tooling).
 
 ```bash
 make setup       # npm ci and uv sync --python 3.14
-make check       # lint, markdownlint, types, reuse, tests, traceability, versions, build, docs
+make check       # lint, markdownlint, spelling, types, reuse, tests, traceability, versions, build, docs
 make docs-serve  # documentation preview at http://127.0.0.1:8000
 ```
 

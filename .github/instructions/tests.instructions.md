@@ -14,4 +14,3 @@ SPDX-License-Identifier: Apache-2.0
   block.
 - Use fictitious entity IDs (for example `sensor.kettle_status`), fake
   IMEIs and documentation addresses (`192.0.2.0/24`).
-- Tooling tests (pytest) use temporary directories, not the repository files.
