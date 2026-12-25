@@ -12,7 +12,7 @@ dependencies = []
 
 [dependency-groups]
 # Requirements traceability and versioning (published on PyPI).
-process = ["belaypin==0.2.1"]
+process = ["belaypin==0.3.0"]
 lint = [
   "mypy==2.5.0",
   "reuse==6.3.0",
@@ -94,6 +94,10 @@ package = "ha-appkettle"
 title = "System"
 needs = true
 snapshot = { file = "docs/requirements/ha-appkettle.json", repository = "OleksiyAntonov/ha-appkettle", ref = "v0.3.0", path = "docs/requirements/requirements.json" }
+
+[tool.belaypin.audit]
+repository = "OleksiyAntonov/ha-appkettle-card"
+reviewer = "OleksiyAntonov"
 
 [tool.belaypin.version]
 name = "appkettle-card"

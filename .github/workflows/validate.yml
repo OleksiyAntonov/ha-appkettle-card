@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   validate:
-    uses: OleksiyAntonov/belaypin/.github/workflows/reusable-ha-validate.yml@v0.2.1
+    uses: OleksiyAntonov/belaypin/.github/workflows/reusable-ha-validate.yml@v0.3.0
     with:
       category: plugin
