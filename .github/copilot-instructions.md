@@ -13,8 +13,7 @@ Lovelace card (HACS dashboard plugin) for the AppKettle integration.
 | --- | --- |
 | `aioappkettle`, `ha-appkettle` (separate repositories) | Device library and Home Assistant integration (all kettle I/O and command safety). |
 | `src/` | TypeScript source of the card; bundled to `dist/appkettle-card.js`. |
-| `tests/card/`, `tests/scripts/` | Card tests (Vitest, happy-dom) and Python tooling tests (pytest). |
-| `scripts/` | Python tooling: traceability and versioning. |
+| `tests/card/` | Card tests (Vitest, happy-dom). Traceability and versioning use `belaypin` (pinned in `pyproject.toml`). |
 | `docs/requirements/` | Requirements, one document per type (overview in `index.md`). |
 | `docs/design.md` | Architecture and detailed design. |
 | `docs/conf.py`, `docs/index.md` | Sphinx documentation site (MyST Markdown). |
@@ -28,9 +27,9 @@ pass before you finish:
 - `make setup` — `npm install` and `uv sync`; `make ci-deps` installs
   exactly from `package-lock.json` and `uv.lock` (CI and releases)
 - `make lint` / `make format` — ESLint, `tsc` and ruff
-- `make typecheck` — `tsc --noEmit` and strict mypy
+- `make typecheck` — `tsc --noEmit` and strict mypy (documentation extensions)
 - `make reuse` — SPDX/REUSE compliance
-- `make test` — Vitest and pytest, each with at least 95 % coverage
+- `make test` — Vitest with at least 95 % coverage
 - `make build` — esbuild bundle `dist/appkettle-card.js`
 - `make docs` — Sphinx site with warnings as errors; `make docs-serve`
   previews it

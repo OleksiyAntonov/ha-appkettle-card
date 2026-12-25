@@ -45,8 +45,8 @@ library; the card adds no second path to the kettle.
 | `src/i18n.ts` | English and German texts. | FR-CARD-013 |
 | esbuild bundle | Produces the single ES module `dist/appkettle-card.js` (ES2022, minified); the SVG drawing is inlined as a data URL. A separate local source map is not referenced by the bundle. | NFR-CARD-002 |
 | `hacs.json`, `validate.yml` | HACS dashboard-plugin metadata and validation. | NFR-CARD-004 |
-| `scripts/versioning.py` | Version in `package.json` and `package-lock.json`, changelog release, tag checks. | NFR-CARD-003 |
-| `scripts/traceability.py` | Generates the [traceability matrix](requirements/traceability.md). | — |
+| `belaypin version` (`pyproject.toml`) | Version in `package.json` and `package-lock.json`, changelog release, tag checks. | NFR-CARD-003 |
+| `belaypin trace` (`pyproject.toml`) | Generates the [traceability matrix](requirements/traceability.md). | — |
 
 ## Entity lookup
 
@@ -131,7 +131,7 @@ paths and gradients (no text, scripts or external references); keep its
 The card has no runtime dependencies. Development tools (TypeScript,
 ESLint, esbuild, Vitest, happy-dom) are pinned exactly in `package.json`
 and locked in `package-lock.json`; Python is used only for documentation and
-repository tooling, locked in `uv.lock`.
+the `belaypin` process tooling, locked in `uv.lock`.
 
 ## Origin
 

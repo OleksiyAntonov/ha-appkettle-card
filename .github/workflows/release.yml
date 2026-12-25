@@ -37,9 +37,9 @@ jobs:
           python-version: "3.14"
       - run: make ci-deps
       - name: Check that the tag is the latest release tag for this version
-        run: git tag --list | uv run python scripts/versioning.py release-tag "$GITHUB_REF_NAME"
-      - run: uv run python scripts/versioning.py check
-      - run: uv run python scripts/traceability.py --require-verified
+        run: git tag --list | uv run belaypin version release-tag "$GITHUB_REF_NAME"
+      - run: uv run belaypin version check
+      - run: uv run belaypin trace --require-verified
       - run: make check
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
