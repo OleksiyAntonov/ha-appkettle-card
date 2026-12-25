@@ -32,11 +32,11 @@ repository ([ownership](index.md#ownership)).
 
 | Need | Statement | Refined by |
 | --- | --- | --- |
-| STK-001 | As a user I want to see the kettle's temperature, water volume and state in HA. (`ha-appkettle` 2fb88032a4fc1bbaeea0883f45f0329a21d1e0fbbd606c0835f4aaa208e51c22) | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, NFR-CARD-001, NFR-CARD-005 |
-| STK-002 | As a user I want to start and stop boiling from HA dashboards and automations. (`ha-appkettle` 2fb88032a4fc1bbaeea0883f45f0329a21d1e0fbbd606c0835f4aaa208e51c22) | FR-CARD-004, FR-CARD-009, FR-CARD-010, FR-CARD-011 |
-| STK-003 | As a user I want everything to work without cloud services or extra servers. (`ha-appkettle` 2fb88032a4fc1bbaeea0883f45f0329a21d1e0fbbd606c0835f4aaa208e51c22) | NFR-CARD-002 |
-| STK-004 | As a user I want the kettle to never heat unless I deliberately asked for it. (`ha-appkettle` 2fb88032a4fc1bbaeea0883f45f0329a21d1e0fbbd606c0835f4aaa208e51c22) | FR-CARD-004, FR-CARD-009, FR-CARD-011 |
-| STK-005 | As the maintainer I want to publish the integration via HACS and keep it eligible for HA Core. (`ha-appkettle` 2fb88032a4fc1bbaeea0883f45f0329a21d1e0fbbd606c0835f4aaa208e51c22) | NFR-CARD-002, NFR-CARD-003, NFR-CARD-004 |
+| STK-001 | As a user I want to see the kettle's temperature, water volume and state in HA. (`ha-appkettle` v0.3.0) | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, NFR-CARD-001, NFR-CARD-005 |
+| STK-002 | As a user I want to start and stop boiling from HA dashboards and automations. (`ha-appkettle` v0.3.0) | FR-CARD-004, FR-CARD-009, FR-CARD-010, FR-CARD-011 |
+| STK-003 | As a user I want everything to work without cloud services or extra servers. (`ha-appkettle` v0.3.0) | NFR-CARD-002 |
+| STK-004 | As a user I want the kettle to never heat unless I deliberately asked for it. (`ha-appkettle` v0.3.0) | FR-CARD-004, FR-CARD-009, FR-CARD-011 |
+| STK-005 | As the maintainer I want to publish the integration via HACS and keep it eligible for HA Core. (`ha-appkettle` v0.3.0) | NFR-CARD-002, NFR-CARD-003, NFR-CARD-004 |
 
 ## Requirements to design and verification
 
