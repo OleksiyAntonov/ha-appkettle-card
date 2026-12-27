@@ -13,6 +13,15 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-27
+
+### Changed
+
+- Build and release with belaypin 0.4.0; `make audit` checks the Makefile
+  targets and the GitHub repository settings read-only.
+- Cite the stakeholder needs from the `ha-appkettle` v0.3.1 requirements
+  snapshot; the needs are unchanged. The card itself is unchanged.
+
 ## [0.3.3] - 2026-12-25
 
 ### Changed
