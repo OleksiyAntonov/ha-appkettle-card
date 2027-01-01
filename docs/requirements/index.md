@@ -83,5 +83,5 @@ Every requirement is Verified before a public release.
 | Term | Meaning |
 | --- | --- |
 | Card | Custom Lovelace element registered as `custom:appkettle-card`. |
-| Resource | JavaScript module that Home Assistant loads for dashboards (installed by HACS). |
+| Resource | JavaScript module that Home Assistant loads for dashboards (served and registered by the AppKettle integration). |
 | Entity | Home Assistant entity created by the AppKettle integration. |

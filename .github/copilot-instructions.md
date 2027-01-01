@@ -5,7 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Copilot instructions for ha-appkettle-card
 
-Lovelace card (HACS dashboard plugin) for the AppKettle integration.
+Lovelace card for the AppKettle integration. The `ha-appkettle` integration
+ships each release pinned by SHA-256; HACS does not list this repository.
 
 ## Repository layout
 
@@ -17,7 +18,7 @@ Lovelace card (HACS dashboard plugin) for the AppKettle integration.
 | `docs/requirements/` | Requirements, one document per type (overview in `index.md`). |
 | `docs/design.md` | Architecture and detailed design. |
 | `docs/conf.py`, `docs/index.md` | Sphinx documentation site (MyST Markdown). |
-| `.github/workflows/` | Callers of the belaypin reusable workflows: CI (including docs), HACS validation, CodeQL and release. |
+| `.github/workflows/` | Callers of the belaypin reusable workflows: CI (including docs), CodeQL and release. |
 
 ## Commands
 
@@ -79,7 +80,7 @@ pass before you finish:
 9. **Lint rules.** When adding or changing a lint/CI rule, update this file
    in the same change with the resulting permanent requirement.
    Requirement and generated matrix tables omit Owner.
-   The CI build requires the tracked HACS fallback `dist/appkettle-card.js`
+   The CI build requires the tracked bundle `dist/appkettle-card.js`
    to match `npm run build` byte for byte. Regenerate it with card changes;
    never edit it manually or track its source map.
 10. **Changelog.** Until the first release is published, keep *Unreleased*

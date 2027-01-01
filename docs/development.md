@@ -40,7 +40,6 @@ The `main` ruleset requires these GitHub Actions checks:
 - `ci / test (ubuntu-latest)`
 - `ci / build`
 - `ci / Build documentation`
-- `validate / hacs`
 
 The jobs come from the reusable workflows of
 [belaypin](https://github.com/OleksiyAntonov/belaypin), pinned to a release
@@ -68,12 +67,11 @@ git push
 
 The CI workflow runs the Make targets for lint, spelling, tests, the card
 build and the documentation for pull requests and pushes to `main` and
-`dev`; the documentation is built but not deployed. The Validate workflow
-runs the HACS action.
+`dev`; the documentation is built but not deployed.
 
-Before the first published release, HACS validates the bundle from the Git
-tree at `dist/appkettle-card.js`. Run `npm run build` with card changes and
-include the regenerated bundle in the commit. The CI build checks that it is
+The Git tree tracks the bundle at `dist/appkettle-card.js`. Run
+`npm run build` with card changes and include the regenerated bundle in the
+commit. The CI build checks that it is
 tracked and matches a fresh build. Do not edit the bundle or track its
 source map.
 

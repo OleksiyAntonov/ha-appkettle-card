@@ -44,7 +44,7 @@ library; the card adds no second path to the kettle.
 | `src/styles.ts` | Static styles; `:host([fullscreen])` fills the view between `--appkettle-view-left`/`--appkettle-view-right`, which `AppKettleCard` measures from its parent with a `ResizeObserver` so a docked sidebar never covers the card. The default is one centered column up to 480 px wide, with the kettle image and its scale overlay shifted down 8 px. A 560 px inline-size container query selects the three-column layout in `auto`; `layout="vertical"` suppresses it and `layout="horizontal"` forces it at any width. CSS Grid places the kettle scene on the left, two equal-height settings rows around a midpoint divider in the center, and stacked actions on the right. Settings are vertically centered in their rows; alerts appear below the settings. The same controls and telemetry are reused. Heating/warming badges use Home Assistant theme variables. | FR-CARD-012 |
 | `src/i18n.ts` | English and German texts. | FR-CARD-013 |
 | esbuild bundle | Produces the single ES module `dist/appkettle-card.js` (ES2022, minified); the SVG drawing is inlined as a data URL. A separate local source map is not referenced by the bundle. | NFR-CARD-002 |
-| `hacs.json`, `validate.yml` | HACS dashboard-plugin metadata and validation. | NFR-CARD-004 |
+| `release.yml` asset | `appkettle-card.js` on each GitHub release, which `ha-appkettle` pins by SHA-256 and ships. | NFR-CARD-004 |
 | `belaypin version` (`pyproject.toml`) | Version in `package.json` and `package-lock.json`, changelog release, tag checks. | NFR-CARD-003 |
 | `belaypin trace` (`pyproject.toml`) | Generates the [traceability matrix](requirements/traceability.md). | — |
 

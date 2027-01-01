@@ -98,8 +98,9 @@ It then refuses stale traceability output or any requirement not marked
 in the `release` environment (*Review deployments → Approve and deploy*).
 After approval it attaches `appkettle-card.js` to a GitHub release and
 deploys the documentation (title `vX.Y.Z`) to
-[GitHub Pages](https://oleksiyantonov.github.io/ha-appkettle-card/). HACS
-offers the new release to users from the GitHub release.
+[GitHub Pages](https://oleksiyantonov.github.io/ha-appkettle-card/). Users
+receive it with the next `ha-appkettle` release, after the integration pins it
+with `make sync-card VERSION=X.Y.Z`.
 
 If the GitHub release succeeded but Pages failed, fix the configuration and
 **re-run failed jobs** on the same Actions run.

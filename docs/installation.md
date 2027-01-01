@@ -5,23 +5,26 @@ SPDX-License-Identifier: Apache-2.0
 
 # Installation
 
-The card needs Home Assistant 2026.3.0 or newer and the
-[AppKettle integration](https://github.com/OleksiyAntonov/ha-appkettle).
+The card ships inside the
+[AppKettle integration](https://github.com/OleksiyAntonov/ha-appkettle)
+(version 0.4.0 or newer) and needs Home Assistant 2026.3.0 or newer. There
+is no separate card download:
 
-## HACS
+1. Install or update the AppKettle integration and set up a kettle.
+2. The integration serves the card from `/appkettle/appkettle-card.js` and
+   registers it as a dashboard resource (in YAML resource mode as an extra
+   frontend module).
+3. Reload the browser and add **AppKettle Card** from the card picker.
 
-1. In HACS, open the menu, choose **Custom repositories** and add
-   `https://github.com/OleksiyAntonov/ha-appkettle-card` with type
-   **Dashboard**.
-2. Install **AppKettle Card**. HACS downloads `appkettle-card.js` and adds it
-   as a dashboard resource.
-3. Reload the browser.
+Each integration release contains the card version it was tested with; see
+the integration's
+[dashboard card section](https://oleksiyantonov.github.io/ha-appkettle/user-guide.html#dashboard-card).
 
-## Manual
+## Migrating from the separate card
 
-1. Download `appkettle-card.js` from the latest
-   [GitHub release](https://github.com/OleksiyAntonov/ha-appkettle-card/releases).
-2. Copy it to `config/www/appkettle-card.js`.
-3. In **Settings → Dashboards → ⋮ → Resources**, add
-   `/local/appkettle-card.js` as a **JavaScript module**.
-4. Reload the browser.
+Earlier, the card was installed from this repository through HACS or
+manually. After updating the integration, remove **AppKettle Card** in HACS
+(or delete `config/www/appkettle-card.js`) and delete its old entry under
+**Settings → Dashboards → ⋮ → Resources**, then reload the browser. The
+integration shows a repair while the old HACS resource is still registered.
+Existing `custom:appkettle-card` cards keep their configuration.

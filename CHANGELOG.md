@@ -13,6 +13,13 @@ here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- Separate HACS distribution (`hacs.json` and the HACS validation workflow).
+  The card now ships inside the `ha-appkettle` integration (0.4.0 or newer),
+  which registers it automatically; remove the separate HACS card after
+  updating the integration.
+
 ## [0.3.4] - 2026-12-27
 
 ### Changed
