@@ -24,15 +24,15 @@ repository ([ownership](index.md#ownership)).
 
 | Document | Requirements | Verified | Implemented | Open | Other |
 | --- | --- | --- | --- | --- | --- |
-| [Functional](functional.md) | 15 | 15 | 0 | 0 | 0 |
+| [Functional](functional.md) | 16 | 16 | 0 | 0 | 0 |
 | [Non-functional](non-functional.md) | 5 | 5 | 0 | 0 | 0 |
-| **Total** | **20** | **20** | **0** | **0** | **0** |
+| **Total** | **21** | **21** | **0** | **0** | **0** |
 
 ## Stakeholder needs coverage
 
 | Need | Statement | Refined by |
 | --- | --- | --- |
-| STK-001 | As a user I want to see the kettle's temperature, water volume and state in HA. (`ha-appkettle` v0.3.1) | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, NFR-CARD-001, NFR-CARD-005 |
+| STK-001 | As a user I want to see the kettle's temperature, water volume and state in HA. (`ha-appkettle` v0.3.1) | FR-CARD-001, FR-CARD-002, FR-CARD-003, FR-CARD-005, FR-CARD-006, FR-CARD-007, FR-CARD-008, FR-CARD-010, FR-CARD-012, FR-CARD-013, FR-CARD-014, FR-CARD-015, FR-CARD-016, NFR-CARD-001, NFR-CARD-005 |
 | STK-002 | As a user I want to start and stop boiling from HA dashboards and automations. (`ha-appkettle` v0.3.1) | FR-CARD-004, FR-CARD-009, FR-CARD-010, FR-CARD-011 |
 | STK-003 | As a user I want everything to work without cloud services or extra servers. (`ha-appkettle` v0.3.1) | NFR-CARD-002 |
 | STK-004 | As a user I want the kettle to never heat unless I deliberately asked for it. (`ha-appkettle` v0.3.1) | FR-CARD-004, FR-CARD-009, FR-CARD-011 |
@@ -57,6 +57,7 @@ repository ([ownership](index.md#ownership)).
 | FR-CARD-013 | [Functional](functional.md) | STK-001 | Verified | `texts()` and `formatError()` in `src/i18n.ts` | `tests/card/model.test.ts` texts, `tests/card/appkettle-card.test.ts` localization; live HACS check: German/English entity-resolution alerts matched language, repeating the same locale kept the alert node and text unchanged (0 mutations), and visible control labels remained accessible |
 | FR-CARD-014 | [Functional](functional.md) | STK-001 | Verified | `#replaceContent()` in `src/appkettle-card.ts`, `@layer appkettle` in `src/styles.ts` | `tests/card/appkettle-card.test.ts` configuration; fullscreen card-mod border confirmed on the owner's dashboard in German and English |
 | FR-CARD-015 | [Functional](functional.md) | STK-001 | Verified | `waterLimit` role in `src/entities.ts`, `waterAboveLimit`/`waterLimit` in `model()`, `over-limit` in `AppKettleCard` and `src/styles.ts`, `overLimit` in `src/i18n.ts` | `tests/card/model.test.ts` model water limit, `tests/card/appkettle-card.test.ts` water limit; live HA check at 1,694 mL with a 1,652 mL limit (below 1,700 mL maximum): red 2.4 s blink and accessible label/title included the limit; Max and Boil were disabled, 70/80/90 °C and Stop stayed enabled. Keep Warm was unavailable at 14 °C and 0 min by its normal eligibility gate; the model test confirms it remains enabled when eligible with the limit sensor on. After draining to 1,256 mL, the warning cleared and Max/Boil were enabled again. No kettle command was sent. |
+| FR-CARD-016 | [Functional](functional.md) | STK-001 | Verified | `AppKettleCardEditor`, `kettleEntity()` and `getStubConfig()` in `src/appkettle-card.ts`, `editor` in `src/i18n.ts` | `tests/card/appkettle-card.test.ts` visual editor; live HA check in German: the device picker offered only the one AppKettle kettle of 556 devices and showed it with its area, labels and helpers were German, changing the layout preserved the entity and `card_mod`, reselecting the kettle stored its status sensor, and the stub preselected it. Nothing was saved in Home Assistant. |
 | NFR-CARD-001 | [Non-functional](non-functional.md) | STK-001 | Verified | `element()` helper (`textContent`, no `innerHTML`) in `src/appkettle-card.ts` | `tests/card/appkettle-card.test.ts` display; source inspection confirms entity and error values are assigned via `textContent` |
 | NFR-CARD-002 | [Non-functional](non-functional.md) | STK-003, STK-005 | Verified | `npm run build` (esbuild bundle), `release.yml` asset | CI `build`; `package.json` has dev dependencies only; source has no independent fetch/XHR/WebSocket requests; live HACS install loads the card as one module resource |
 | NFR-CARD-003 | [Non-functional](non-functional.md) | STK-005 | Verified | `belaypin version` (`pyproject.toml`), `release.yml` tag check | `make version-check` in CI; `release.yml` checks on the tag, before any publishing step, that it is the latest `v<version>` tag matching `package.json` and the changelog, and fails the release otherwise |

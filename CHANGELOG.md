@@ -13,6 +13,15 @@ here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- The visual editor selects the kettle as an AppKettle device instead of
+  listing every entity, and shows German or English labels, helpers and
+  layout options. Adding the card from the card picker preselects the first
+  kettle. Existing YAML configurations are unchanged.
+
 ### Removed
 
 - Separate HACS distribution (`hacs.json` and the HACS validation workflow).

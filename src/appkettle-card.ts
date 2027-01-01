@@ -4,7 +4,7 @@
 // boil settings and confirmed commands for one AppKettle device.
 
 import { KETTLE_IMAGE, VIEW_BOX, WATER_SCALE, WINDOW, WINDOW_PATH } from "./artwork";
-import { EntityResolutionError, type RegistryEntry, type ResolvedKettle, resolveEntities } from "./entities";
+import { EntityResolutionError, PLATFORM, type RegistryEntry, type ResolvedKettle, resolveEntities } from "./entities";
 import { formatError, type Language, language, LocalizedError, type Texts, texts } from "./i18n";
 import {
   type CommandKey,
@@ -36,8 +36,17 @@ export interface AppKettleCardConfig {
 type ConnectionEvent = "ready" | "disconnected";
 type Unsubscribe = () => Promise<void>;
 
+// Entity registry display entries that Home Assistant keeps in `hass.entities`.
+export interface DisplayEntity {
+  entity_id: string;
+  device_id?: string | null;
+  platform?: string;
+  translation_key?: string | null;
+}
+
 export interface HomeAssistant {
   states: States;
+  entities?: Readonly<Record<string, DisplayEntity>>;
   language?: string;
   locale?: { language?: string };
   connection: {
@@ -65,7 +74,11 @@ interface HomeAssistantFormElement extends HTMLElement {
   hass: HomeAssistant;
   data: Record<string, unknown>;
   schema: HomeAssistantFormSchemaEntry[];
+  computeLabel: (schema: HomeAssistantFormSchemaEntry) => string;
+  computeHelper: (schema: HomeAssistantFormSchemaEntry) => string;
 }
+
+type EditorField = "device" | "fullscreen" | "layout";
 
 declare global {
   interface Window {
@@ -114,6 +127,23 @@ function isSetting(key: string | undefined): key is SettingKey {
 
 function isCommand(key: string | undefined): key is CommandKey {
   return key === "boil" || key === "warm" || key === "stop";
+}
+
+// FR-CARD-016: the kettle's status sensor stands for the kettle; another
+// entity of the same AppKettle device is the fallback.
+function hassLanguage(hass: HomeAssistant): Language {
+  return language(hass.locale?.language ?? hass.language);
+}
+
+export function kettleEntity(hass: HomeAssistant | undefined, deviceId?: string): string | undefined {
+  const candidates = Object.values(hass?.entities ?? {})
+    .filter((entry) =>
+      entry.platform === PLATFORM &&
+      typeof entry.device_id === "string" &&
+      (deviceId === undefined || entry.device_id === deviceId))
+    .sort((a, b) => a.entity_id.localeCompare(b.entity_id));
+  const status = candidates.find((entry) => entry.translation_key === "state" && entry.entity_id.startsWith("sensor."));
+  return (status ?? candidates[0])?.entity_id;
 }
 
 // FR-CARD-002: reject configurations Home Assistant cannot render.
@@ -290,8 +320,8 @@ export class AppKettleCard extends HTMLElement {
     return document.createElement(`${CARD_TYPE}-editor`);
   }
 
-  static getStubConfig(): Record<string, unknown> {
-    return { type: `custom:${CARD_TYPE}`, entity: "", layout: "auto" };
+  static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
+    return { type: `custom:${CARD_TYPE}`, entity: kettleEntity(hass) ?? "", layout: "auto" };
   }
 
   setConfig(config: unknown): void {
@@ -330,7 +360,7 @@ export class AppKettleCard extends HTMLElement {
       this.#resetActions();
     }
     this.#hass = hass;
-    const next = language(hass.locale?.language ?? hass.language);
+    const next = hassLanguage(hass);
     if (next !== this.#language || connectionChanged) {
       this.#language = next;
       this.#render();
@@ -1004,17 +1034,28 @@ export class AppKettleCard extends HTMLElement {
   }
 }
 
+// FR-CARD-016: visual editor. The kettle is chosen as a device; the
+// configuration keeps `entity` so existing YAML stays valid.
+type EditorTextKey = Exclude<keyof Texts["editor"], "layouts">;
+
 class AppKettleCardEditor extends HTMLElement {
   #hass?: HomeAssistant;
   #config: Record<string, unknown> = {};
   #form?: HomeAssistantFormElement;
+  #language: Language = "en";
 
   set hass(hass: HomeAssistant) {
     this.#hass = hass;
     if (this.#form === undefined) {
       this.#render();
-    } else {
-      this.#form.hass = hass;
+      return;
+    }
+    this.#form.hass = hass;
+    this.#form.data = this.#formData();
+    const next = hassLanguage(hass);
+    if (next !== this.#language) {
+      this.#language = next;
+      this.#form.schema = this.#schema();
     }
   }
 
@@ -1027,42 +1068,79 @@ class AppKettleCardEditor extends HTMLElement {
     }
   }
 
-  #formData(): Record<string, unknown> {
-    return { ...this.#config, layout: this.#config.layout ?? "auto" };
+  #texts(): Texts["editor"] {
+    return texts(this.#language).editor;
   }
 
-  #render(): void {
-    if (this.#hass === undefined) {
-      return;
-    }
-    const form = document.createElement("ha-form") as HomeAssistantFormElement;
-    form.hass = this.#hass;
-    form.data = this.#formData();
-    form.schema = [
-      { name: "entity", selector: { entity: { filter: { integration: "appkettle" } } } },
+  #formData(): Record<EditorField, unknown> {
+    const { entity } = this.#config;
+    const device = typeof entity === "string" ? this.#hass?.entities?.[entity]?.device_id ?? undefined : undefined;
+    return {
+      device,
+      fullscreen: this.#config.fullscreen ?? false,
+      layout: this.#config.layout ?? "auto",
+    };
+  }
+
+  #schema(): HomeAssistantFormSchemaEntry[] {
+    const { layouts } = this.#texts();
+    return [
+      { name: "device", selector: { device: { integration: PLATFORM } } },
       { name: "fullscreen", selector: { boolean: {} } },
       {
         name: "layout",
         selector: {
           select: {
             mode: "dropdown",
-            options: [
-              { label: "Automatic", value: "auto" },
-              { label: "Vertical", value: "vertical" },
-              { label: "Horizontal", value: "horizontal" },
-            ],
+            options: (["auto", "vertical", "horizontal"] as const).map((value) => ({ label: layouts[value], value })),
           },
         },
       },
     ];
+  }
+
+  #changed(form: HomeAssistantFormElement, value: Record<string, unknown>): void {
+    const current = this.#formData();
+    const next = { ...this.#config };
+    if (value.device !== current.device) {
+      next.entity = typeof value.device === "string" ? kettleEntity(this.#hass, value.device) ?? "" : "";
+    }
+    for (const key of ["fullscreen", "layout"] as const) {
+      if (key in value && value[key] !== current[key]) {
+        next[key] = value[key];
+      }
+    }
+    this.#config = next;
+    form.data = this.#formData();
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail: { config: next },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  #render(): void {
+    if (this.#hass === undefined) {
+      return;
+    }
+    this.#language = hassLanguage(this.#hass);
+    const form = document.createElement("ha-form") as HomeAssistantFormElement;
+    form.hass = this.#hass;
+    form.data = this.#formData();
+    form.schema = this.#schema();
+    const labels: Record<EditorField, readonly [EditorTextKey, EditorTextKey]> = {
+      device: ["kettle", "kettleHelper"],
+      fullscreen: ["fullscreen", "fullscreenHelper"],
+      layout: ["layout", "layoutHelper"],
+    };
+    const lookup = (name: string, index: 0 | 1): string => {
+      const keys = labels[name as EditorField] as (typeof labels)[EditorField] | undefined;
+      return keys === undefined ? name : this.#texts()[keys[index]];
+    };
+    form.computeLabel = ({ name }) => lookup(name, 0);
+    form.computeHelper = ({ name }) => lookup(name, 1);
     form.addEventListener("value-changed", (event) => {
-      const { value } = (event as CustomEvent<{ value: Record<string, unknown> }>).detail;
-      this.#config = { ...this.#config, ...value };
-      this.dispatchEvent(new CustomEvent("config-changed", {
-        detail: { config: this.#config },
-        bubbles: true,
-        composed: true,
-      }));
+      this.#changed(form, (event as CustomEvent<{ value: Record<string, unknown> }>).detail.value);
     });
     this.#form = form;
     this.replaceChildren(form);

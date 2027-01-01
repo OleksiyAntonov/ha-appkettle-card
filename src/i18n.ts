@@ -29,6 +29,18 @@ export interface Texts {
   lastTemperature: string;
   loading: string;
   overLimit: (limit: number | null) => string;
+  editor: EditorTexts;
+}
+
+// FR-CARD-016: visual editor labels and helpers.
+export interface EditorTexts {
+  kettle: string;
+  kettleHelper: string;
+  fullscreen: string;
+  fullscreenHelper: string;
+  layout: string;
+  layoutHelper: string;
+  layouts: Record<"auto" | "vertical" | "horizontal", string>;
 }
 
 export type ErrorKey =
@@ -131,6 +143,15 @@ const EN: Texts = {
   loading: "Finding the kettle entities…",
   overLimit: (limit) =>
     `Water above the boil limit${limit === null ? "" : ` of ${String(limit)} ml`}; boiling to 100 °C is blocked`,
+  editor: {
+    kettle: "Kettle",
+    kettleHelper: "The AppKettle kettle this card controls.",
+    fullscreen: "Fullscreen",
+    fullscreenHelper: "Fill the whole dashboard view, for example on a phone panel.",
+    layout: "Layout",
+    layoutHelper: "Automatic uses one column below 560 px of card width and three columns above.",
+    layouts: { auto: "Automatic", vertical: "Vertical", horizontal: "Horizontal" },
+  },
 };
 
 // cspell:disable -- German texts
@@ -186,6 +207,15 @@ const DE: Texts = {
   loading: "Wasserkocher-Entitäten werden gesucht…",
   overLimit: (limit) =>
     `Wasser über der Kochgrenze${limit === null ? "" : ` von ${String(limit)} ml`}; Kochen auf 100 °C ist gesperrt`,
+  editor: {
+    kettle: "Wasserkocher",
+    kettleHelper: "Der AppKettle-Wasserkocher, den diese Karte steuert.",
+    fullscreen: "Vollbild",
+    fullscreenHelper: "Füllt die ganze Dashboard-Ansicht, zum Beispiel auf einem Handy-Panel.",
+    layout: "Layout",
+    layoutHelper: "Automatisch nutzt unter 560 px Kartenbreite eine Spalte, darüber drei Spalten.",
+    layouts: { auto: "Automatisch", vertical: "Vertikal", horizontal: "Horizontal" },
+  },
 };
 // cspell:enable
 

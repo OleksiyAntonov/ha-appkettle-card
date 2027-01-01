@@ -25,6 +25,7 @@
     "astext",
     "Aufheizen",
     "autobuild",
+    "Automatisch",
     "Befehl",
     "belaypin",
     "bestätigen",
@@ -87,10 +88,12 @@
     "venv",
     "verfügbar",
     "Verif",
+    "Vertikal",
     "vitest",
     "Warmhaltedauer",
     "Warmhalten",
     "Wasser",
+    "Wasserkocher",
     "WCAG",
     "Zieltemperatur"
   ]

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AppKettleCard,
   CARD_TYPE,
+  type DisplayEntity,
   type HomeAssistant,
   RECONNECT_GRACE_MS,
   REFRESH_MS,
@@ -208,7 +209,7 @@ describe("configuration (FR-CARD-002)", () => {
     expect(element.hasAttribute("layout")).toBe(false);
   });
 
-  it("exposes layout in the visual editor and preserves unrelated options", () => {
+  describe("visual editor (FR-CARD-016)", () => {
     interface EditorElement extends HTMLElement {
       hass: HomeAssistant;
       setConfig: (config: unknown) => void;
@@ -216,46 +217,102 @@ describe("configuration (FR-CARD-002)", () => {
     interface FormElement extends HTMLElement {
       data: Record<string, unknown>;
       schema: { name: string; selector: Record<string, unknown> }[];
+      computeLabel: (schema: { name: string }) => string;
+      computeHelper: (schema: { name: string }) => string;
     }
-    const editor = AppKettleCard.getConfigElement() as EditorElement;
-    editor.setConfig({
-      entity: ENTITIES.state,
-      card_mod: { style: "ha-card { border-radius: 12px; }" },
-    });
-    editor.hass = hass();
-    const form = editor.querySelector<FormElement>("ha-form");
-    expect(form?.data.layout).toBe("auto");
-    expect(form?.schema.map(({ name }) => name)).toEqual(["entity", "fullscreen", "layout"]);
-    expect(form?.schema.find(({ name }) => name === "layout")?.selector).toMatchObject({
-      select: {
-        options: [
-          { label: "Automatic", value: "auto" },
-          { label: "Vertical", value: "vertical" },
-          { label: "Horizontal", value: "horizontal" },
-        ],
-      },
-    });
-    let changedEvent: Event | undefined;
-    editor.addEventListener("config-changed", (event) => {
-      changedEvent = event;
+    const OTHER_STATE = "sensor.other_kettle_state";
+
+    function registered(language = "en"): HomeAssistant {
+      const entries: Record<string, DisplayEntity> = Object.fromEntries(
+        registry().map(({ entity_id, device_id }) => [
+          entity_id,
+          { entity_id, device_id: device_id ?? null, platform: "appkettle", translation_key: entity_id === ENTITIES.state ? "state" : null },
+        ]),
+      );
+      entries[OTHER_STATE] = { entity_id: OTHER_STATE, device_id: "device-2", platform: "appkettle", translation_key: "state" };
+      entries["light.kitchen"] = { entity_id: "light.kitchen", device_id: "device-3", platform: "hue" };
+      return { ...hass(states(), language), entities: entries };
+    }
+
+    function open(config: unknown, current = registered()): { editor: EditorElement; form: FormElement; changes: unknown[] } {
+      const editor = AppKettleCard.getConfigElement() as EditorElement;
+      editor.setConfig(config);
+      editor.hass = current;
+      const form = editor.querySelector<FormElement>("ha-form");
+      if (form === null) {
+        throw new TypeError("visual editor did not render ha-form");
+      }
+      const changes: unknown[] = [];
+      editor.addEventListener("config-changed", (event) => {
+        changes.push((event as CustomEvent<{ config: unknown }>).detail.config);
+      });
+      return { editor, form, changes };
+    }
+
+    function change(form: FormElement, value: Record<string, unknown>): void {
+      form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, ...value } } }));
+    }
+
+    it("selects the kettle as an AppKettle device and shows the configured one", () => {
+      const { form } = open({ entity: ENTITIES.temperature });
+      expect(form.schema.map(({ name }) => name)).toEqual(["device", "fullscreen", "layout"]);
+      expect(form.schema[0]?.selector).toEqual({ device: { integration: "appkettle" } });
+      expect(form.data).toEqual({ device: "device-1", fullscreen: false, layout: "auto" });
     });
 
-    form?.dispatchEvent(new CustomEvent("value-changed", {
-      detail: { value: { entity: ENTITIES.state, layout: "horizontal" } },
-    }));
+    it("writes the chosen kettle's status sensor and preserves unrelated options", () => {
+      const cardMod = { style: "ha-card { border-radius: 12px; }" };
+      const { form, changes } = open({ entity: ENTITIES.temperature, card_mod: cardMod });
 
-    expect(changedEvent).toBeInstanceOf(CustomEvent);
-    if (!(changedEvent instanceof CustomEvent)) {
-      throw new TypeError("visual editor did not emit config-changed");
-    }
-    const detail: unknown = changedEvent.detail;
-    if (typeof detail !== "object" || detail === null || !("config" in detail)) {
-      throw new TypeError("visual editor emitted an invalid configuration");
-    }
-    expect(detail.config).toMatchObject({
-      entity: ENTITIES.state,
-      layout: "horizontal",
-      card_mod: { style: "ha-card { border-radius: 12px; }" },
+      change(form, { layout: "horizontal" });
+      expect(changes.at(-1)).toEqual({ entity: ENTITIES.temperature, layout: "horizontal", card_mod: cardMod });
+
+      change(form, { device: "device-2" });
+      expect(changes.at(-1)).toEqual({ entity: OTHER_STATE, layout: "horizontal", card_mod: cardMod });
+
+      change(form, { device: undefined });
+      expect(changes.at(-1)).toMatchObject({ entity: "" });
+    });
+
+    it("keeps an entity that is not in the registry when other fields change", () => {
+      const { form, changes } = open({ entity: "sensor.unknown_kettle" });
+      expect(form.data.device).toBeUndefined();
+      change(form, { fullscreen: true });
+      expect(changes.at(-1)).toEqual({ entity: "sensor.unknown_kettle", fullscreen: true });
+    });
+
+    it("clears the entity for a device without AppKettle entities and accepts later configurations", () => {
+      const { editor, form, changes } = open(null);
+      expect(form.data).toEqual({ device: undefined, fullscreen: false, layout: "auto" });
+      change(form, { device: "device-3" });
+      expect(changes.at(-1)).toEqual({ entity: "" });
+
+      editor.setConfig({ entity: ENTITIES.state, fullscreen: true, layout: "vertical" });
+      expect(form.data).toEqual({ device: "device-1", fullscreen: true, layout: "vertical" });
+      expect(form.computeLabel({ name: "unknown" })).toBe("unknown");
+    });
+
+    it("localizes labels, helpers and layout options", () => {
+      const english = open({ entity: ENTITIES.state }).form;
+      expect(english.computeLabel({ name: "device" })).toBe("Kettle");
+      expect(english.computeHelper({ name: "layout" })).toContain("560 px");
+      const { editor, form } = open({ entity: ENTITIES.state }, registered("de"));
+      expect(form.computeLabel({ name: "device" })).toBe("Wasserkocher");
+      const labels = (): unknown =>
+        (form.schema[2]?.selector as { select: { options: { label: string }[] } }).select.options.map(({ label }) => label);
+      expect(labels()).toEqual(["Automatisch", "Vertikal", "Horizontal"]);
+      editor.hass = registered("en");
+      expect(labels()).toEqual(["Automatic", "Vertical", "Horizontal"]);
+      expect(form.computeLabel({ name: "fullscreen" })).toBe("Fullscreen");
+    });
+
+    it("suggests the first kettle's status sensor in the card picker", () => {
+      expect(AppKettleCard.getStubConfig(registered())).toEqual({
+        type: "custom:appkettle-card",
+        entity: OTHER_STATE,
+        layout: "auto",
+      });
+      expect(AppKettleCard.getStubConfig()).toMatchObject({ entity: "" });
     });
   });
 

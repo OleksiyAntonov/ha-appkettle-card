@@ -5,7 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Usage
 
-Add the card to a dashboard in YAML mode or with the manual card editor:
+Add the card from the card picker: it preselects your kettle, and the visual
+editor lets you choose another AppKettle kettle, fullscreen and the layout.
+The editor stores the kettle's status sensor as `entity`. In YAML mode, or
+with the manual card editor:
 
 ```yaml
 type: custom:appkettle-card
