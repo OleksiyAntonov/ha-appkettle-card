@@ -20,6 +20,11 @@ here. The format follows
   which registers it automatically; remove the separate HACS card after
   updating the integration.
 
+### Changed
+
+- Build and release with belaypin 0.5.0; its template answer `hacs: false`
+  keeps the HACS validation out of this repository.
+
 ## [0.3.4] - 2026-12-27
 
 ### Changed

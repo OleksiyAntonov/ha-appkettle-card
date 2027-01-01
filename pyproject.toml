@@ -12,7 +12,7 @@ dependencies = []
 
 [dependency-groups]
 # Requirements traceability and versioning (published on PyPI).
-process = ["belaypin==0.4.0"]
+process = ["belaypin==0.5.0"]
 lint = [
   "mypy==2.5.0",
   "reuse==6.3.0",
